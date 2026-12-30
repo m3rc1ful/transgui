@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Starts the app against a fake Transmission daemon and checks that it connects.
+
+usage: smoke_test.py <path to transgui binary or .app> <output dir>
+
+The daemon is HTTPS with a self-signed certificate, so this also proves that
+the app can load OpenSSL. On macOS a magnet link is sent to the app as well.
+"""
+import http.server
+import json
+import os
+import ssl
+import subprocess
+import sys
+import threading
+import time
+
+target, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+is_app = target.endswith(".app")
+binary = target + "/Contents/MacOS/transgui" if is_app else target
+home = os.path.join(out, "home")
+os.makedirs(home, exist_ok=True)
+
+MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=smoke"
+SESSION = "smoke-session"
+seen = []
+
+TORRENT = {
+    "id": 1, "name": "smoke-test.iso", "status": 4, "error": 0, "errorString": "",
+    "announceResponse": "", "recheckProgress": 0, "sizeWhenDone": 1000000,
+    "leftUntilDone": 250000, "haveValid": 750000, "haveUnchecked": 0,
+    "rateDownload": 1000, "rateUpload": 100, "uploadedEver": 5000,
+    "downloadedEver": 750000, "uploadRatio": 0.5, "trackers": [], "trackerStats": [],
+    "peersSendingToUs": 1, "peersGettingFromUs": 0, "metadataPercentComplete": 1,
+    "addedDate": 1700000000, "doneDate": 0, "activityDate": 1700000000,
+    "seederCount": 1, "leecherCount": 1, "bandwidthPriority": 0, "queuePosition": 0,
+    "downloadDir": "/downloads", "isPrivate": False, "labels": [], "eta": 250,
+    "totalSize": 1000000, "peersConnected": 1, "webseedsSendingToUs": 0,
+    "pieces": "8A==", "pieceCount": 8, "pieceSize": 125000, "comment": "", "creator": "",
+    "hashString": "0" * 40, "magnetLink": "magnet:?xt=urn:btih:" + "0" * 40,
+    "corruptEver": 0, "dateCreated": 1700000000, "nextAnnounceTime": 0,
+    "downloadLimit": 0, "downloadLimitMode": 0, "downloadLimited": False,
+    "uploadLimit": 0, "uploadLimitMode": 0, "uploadLimited": False,
+    "maxConnectedPeers": 50, "seeders": 1, "leechers": 1,
+    "secondsDownloading": 60, "secondsSeeding": 0,
+}
+SESSION_INFO = {
+    "rpc-version": 17, "rpc-version-minimum": 14, "version": "4.0.6 (smoke)",
+    "download-dir": "/downloads", "alt-speed-enabled": False,
+    "alt-speed-down": 50, "alt-speed-up": 50, "blocklist-enabled": False, "download-dir-free-space": 10**12,
+    "speed-limit-down": 100, "speed-limit-down-enabled": False,
+    "speed-limit-up": 100, "speed-limit-up-enabled": False, "peer-limit-per-torrent": 50,
+}
+STATS = {k: {"uploadedBytes": 1, "downloadedBytes": 1, "filesAdded": 1, "sessionCount": 1,
+             "secondsActive": 1} for k in ("cumulative-stats", "current-stats")}
+STATS.update(activeTorrentCount=1, pausedTorrentCount=0, torrentCount=1,
+             downloadSpeed=1000, uploadSpeed=100)
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.headers.get("X-Transmission-Session-Id") != SESSION:
+            return self.reply(409, b"")
+        req = json.loads(body)
+        method = req["method"]
+        seen.append(method)
+        args = {"session-get": SESSION_INFO, "session-stats": STATS,
+                "free-space": {"path": "/downloads", "size-bytes": 10**12},
+                "torrent-get": {"torrents": [TORRENT]}}.get(method, {})
+        self.reply(200, json.dumps({"result": "success", "arguments": args,
+                                    "tag": req.get("tag")}).encode())
+
+    def reply(self, code, data):
+        self.send_response(code)
+        self.send_header("X-Transmission-Session-Id", SESSION)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def wait_for(what, check, timeout=25):
+    end = time.time() + timeout
+    while time.time() < end:
+        if check():
+            print("ok:", what)
+            return True
+        if app.poll() is not None:
+            print("FAIL: app exited with code", app.returncode)
+            return False
+        time.sleep(0.5)
+    print("FAIL: timed out:", what, "- requests seen:", seen)
+    return False
+
+
+pem = os.path.join(out, "cert.pem")
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+                "-subj", "/CN=localhost", "-keyout", pem, "-out", pem + ".crt"],
+               check=True, stderr=subprocess.DEVNULL)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(pem + ".crt", pem)
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+server.socket = ctx.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+with open(os.path.join(home, "transgui.ini"), "w") as f:
+    f.write(f"""[Hosts]
+Count=1
+Host1=smoke
+CurHost=smoke
+[Connection.smoke]
+Host=127.0.0.1
+Port={server.server_port}
+UseSSL=1
+[MainForm]
+FirstRun=0
+[Interface]
+AskCheckNewVersion=0
+RefreshInterval=8
+LinksFromClipboard=0
+""")
+
+log = open(os.path.join(out, "app.log"), "w")
+app = subprocess.Popen([binary, "--home=" + home], stdout=log, stderr=log)
+try:
+    # List, details, list again. An error while handling a reply stops the refresh.
+    ok = wait_for("torrent list fetched over HTTPS", lambda: seen.count("torrent-get") >= 3)
+    if sys.platform == "darwin":
+        time.sleep(3)
+        subprocess.run(["screencapture", "-x", os.path.join(out, "main.png")])
+        if ok and is_app:
+            # The add-torrent dialog asks the daemon for its settings when it opens.
+            # The regular refresh (5 * RefreshInterval) is too slow to be mistaken for it.
+            before = seen.count("session-get")
+            subprocess.run(["open", "-a", target, MAGNET], check=True)
+            ok = wait_for("magnet link received", lambda: seen.count("session-get") > before, 12)
+            time.sleep(3)
+            subprocess.run(["screencapture", "-x", os.path.join(out, "magnet.png")])
+    ok = ok and app.poll() is None
+finally:
+    if app.poll() is None:
+        app.kill()
+    log.close()
+    print(open(log.name).read())
+sys.exit(0 if ok else 1)

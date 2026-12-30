@@ -215,6 +215,14 @@ var
 begin
   if FDefaultLangDir = '' then begin
     FDefaultLangDir:=ExtractFilePath(ParamStrUtf8(0)) + 'lang' + DirectorySeparator;
+{$ifdef darwin}
+    // Data files must be in Resources, otherwise the app bundle can not be signed
+    if not _IsLangDir(FDefaultLangDir) then begin
+      s:=ExtractFilePath(ParamStrUtf8(0)) + '../Resources/lang/';
+      if _IsLangDir(s) then
+        FDefaultLangDir:=s;
+    end;
+{$endif darwin}
 {$ifdef unix}
     if not _IsLangDir(FDefaultLangDir) then begin
       s:='/usr/share/' + ExtractFileNameOnly(ParamStrUtf8(0)) + '/lang/';

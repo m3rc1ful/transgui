@@ -1,0 +1,58 @@
+name: macOS
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # GitHub's macOS 27 image; it only exists for Apple silicon
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches VERSION.txt
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(cat VERSION.txt)"
+
+      - name: Install dependencies
+        run: setup/macosx/install_deps.sh
+
+      - name: Build
+        run: setup/macosx/create_app.sh
+
+      - name: Smoke test
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" Release/*.dmg
+          cp -R "$RUNNER_TEMP/dmg/Transmission Remote GUI.app" "$RUNNER_TEMP/"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          mkdir -p Release/test
+          python3 setup/macosx/test/smoke_test.py "$RUNNER_TEMP/Transmission Remote GUI.app" Release/test
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: transgui-macos-arm64
+          path: |
+            Release/*.dmg
+            Release/test/*.png
+            Release/test/app.log
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd Release && shasum -a 256 ./*.dmg > SHA256SUMS.txt)
+          awk '/^[0-9]/ { n++ } n == 1' history.txt | tr -d '\r' > "$RUNNER_TEMP/notes.md"
+          printf '\nThe app is not notarized. On first launch, allow it in System Settings > Privacy & Security > Open Anyway.\n' >> "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" Release/*.dmg Release/SHA256SUMS.txt \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"

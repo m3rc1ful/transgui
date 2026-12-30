@@ -18,8 +18,6 @@
     - [Installer](#installer)
     - [Using Chocolatey](#using-chocolatey)
   - [macOS](#macos)
-    - [Without a package manager](#without-a-package-manager)
-    - [Homebrew](#homebrew)
 - [Command line parameters](#command-line-parameters)
 - [Portable mode](#portable-mode)
 - [Fixed hotkeys](#fixed-hotkeys)
@@ -92,19 +90,13 @@ Run `cinst transgui` to install the latest version of Transmission Remote GUI.
 
 ### macOS
 
-#### Without a package manager
+Requires a Mac with Apple silicon and macOS 27 or later.
 
-This method needs no additional pre-requirement or dependency, just:
+1. Download `transgui-<version>-macos-arm64.dmg` from the release page.
+2. Open the image file and drag the app to the Applications folder.
+3. The app is not notarized by Apple, so macOS blocks the first launch. Try to open it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**.
 
-1. Download the app image from release page.
-2. Open the image file to mount the image.
-3. Directly run the application or drag the app icon to your disk / Application folder.
-
-#### Homebrew
-
-You need to have [Homebrew](https://brew.sh/) installed. Execute this command to install Transmission Remote Gui:
-
-- `brew install --cask transmission-remote-gui`
+To build it yourself, run `setup/macosx/create_app.sh`. It needs [Homebrew](https://brew.sh/) and the Xcode command line tools.
 
 ## Command line parameters
 

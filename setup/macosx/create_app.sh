@@ -1,47 +1,87 @@
-#!/bin/sh
+#!/bin/bash
+# Builds "Transmission Remote GUI.app" for Apple silicon and packs it in a dmg.
+#
+# Environment:
+#   LAZARUS_DIR        Lazarus checkout (default: ~/lazarus)
+#   CODESIGN_IDENTITY  signing identity (default: "-", an ad-hoc signature)
 
-set -x
+set -euxo pipefail
 
-prog_ver="$(cat ../../VERSION.txt)"
-exename=../../transgui
+cd "$(dirname "$0")"
+root="$(cd ../.. && pwd)"
+
+min_macos="27.0"
+prog_ver="$(cat "$root/VERSION.txt")"
 appname="Transmission Remote GUI"
-appfolder="../../$appname.app"
-lazdir="${1:-/Developer/lazarus/}"
+lazarus_dir="${LAZARUS_DIR:-$HOME/lazarus}"
+identity="${CODESIGN_IDENTITY:--}"
+release="$root/Release"
+dmg="$release/transgui-$prog_ver-macos-arm64.dmg"
 
-if [ ! "$lazdir" = "" ]; then
-  lazdir=LAZARUS_DIR="$lazdir"
+if [ -z "${CI-}" ]; then
+  ./install_deps.sh
 fi
 
-# Building Intel version
-make -j"$(sysctl -n hw.ncpu)" -C ../.. clean CPU_TARGET=i386 "$lazdir"
-make -j"$(sysctl -n hw.ncpu)" -C ../.. CPU_TARGET=i386 "$lazdir"
-strip "$exename"
-mv "$exename" "$exename.386"
+openssl_dir="$(brew --prefix openssl@3)"
+fpc="$(brew --prefix fpc)/bin/fpc"
+build="$(git -C "$root" rev-parse --short HEAD)"
 
-# Building PowerPC version
-make -j"$(sysctl -n hw.ncpu)" -C ../.. clean CPU_TARGET=powerpc "$lazdir"
-make -j"$(sysctl -n hw.ncpu)" -C ../.. CPU_TARGET=powerpc "$lazdir"
-strip "$exename"
-mv "$exename" "$exename.ppc"
+work="$(mktemp -d)"
+trap 'mv -f "$work/about.lfm" "$root/about.lfm"; rm -rf "$work"' EXIT
+cp "$root/about.lfm" "$work/about.lfm"
+sed -i '' "s/'Version %s'/'Version %s Build $build'#13#10'Compiled by: $("$fpc" -iV), Lazarus v$("$lazarus_dir/lazbuild" -v | tail -n 1)'/" "$root/about.lfm"
 
-# Creating universal executable
-lipo -create "$exename.ppc" "$exename.386" -output "$exename"
-rm "$exename.386" "$exename.ppc"
+# Free Pascal reads the minimum macOS version from this variable
+export MACOSX_DEPLOYMENT_TARGET="$min_macos"
+rm -f "$root/units/transgui"
+"$lazarus_dir/lazbuild" -B "$root/transgui.lpi" --lazarusdir="$lazarus_dir" --compiler="$fpc" \
+  --os=darwin --cpu=aarch64 --widgetset=cocoa --opt="-XR$(xcrun --show-sdk-path)"
 
-if ! [ -e $exename ]; then
-  echo "$exename does not exist"
-  exit 1
+image="$work/image"
+app="$image/$appname.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/lang"
+
+mv "$root/units/transgui" "$app/Contents/MacOS/transgui"
+strip "$app/Contents/MacOS/transgui"
+cp "$root"/lang/transgui.* "$app/Contents/Resources/lang"
+cp transgui.icns "$app/Contents/Resources"
+cp "$root/LICENSE" "$app/Contents/Resources/LICENSE"
+cp PkgInfo "$app/Contents"
+sed -e "s/@prog_ver@/$prog_ver/" -e "s/@min_macos@/$min_macos/" Info.plist > "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
+
+# macOS has no public OpenSSL, so HTTPS connections need a bundled copy
+frameworks="$app/Contents/Frameworks"
+for lib in libcrypto.3.dylib libssl.3.dylib; do
+  cp "$openssl_dir/lib/$lib" "$frameworks"
+  chmod u+w "$frameworks/$lib"
+  install_name_tool -id "@rpath/$lib" "$frameworks/$lib"
+done
+crypto_ref="$(otool -L "$frameworks/libssl.3.dylib" | awk '/libcrypto/ {print $1}')"
+install_name_tool -change "$crypto_ref" "@loader_path/libcrypto.3.dylib" "$frameworks/libssl.3.dylib"
+cp "$openssl_dir/LICENSE.txt" "$app/Contents/Resources/LICENSE.OpenSSL.txt"
+
+# Apple silicon refuses to run unsigned code; sign the inner libraries first
+codesign --force --sign "$identity" "$frameworks"/*.dylib
+codesign --force --sign "$identity" "$app"
+
+# Checks: everything is arm64-only, self-contained and correctly signed
+codesign --verify --deep --strict --verbose=2 "$app"
+for bin in "$app/Contents/MacOS/transgui" "$frameworks"/*.dylib; do
+  test "$(lipo -archs "$bin")" = "arm64"
+  if otool -L "$bin" | tail -n +2 | grep -E '/opt/homebrew|/usr/local'; then
+    echo >&2 "$bin links to a library outside the bundle"
+    exit 1
+  fi
+done
+vtool -show-build "$app/Contents/MacOS/transgui" | grep -E "minos $min_macos\$"
+
+cp "$root/history.txt" "$root/README.md" "$image"
+ln -s /Applications "$image/Applications"
+
+mkdir -p "$release"
+hdiutil create -ov -volname "transgui-v$prog_ver" -format UDZO -fs APFS -srcfolder "$image" "$dmg"
+
+if [ -z "${CI-}" ]; then
+  open "$dmg"
 fi
-
-rm -rf "$appfolder"
-
-echo "Creating $appfolder..."
-mkdir -p "$appfolder/Contents/MacOS/lang"
-mkdir -p "$appfolder/Contents/Resources"
-
-mv "$exename" "$appfolder/Contents/MacOS"
-cp ../../lang/transgui.* "$appfolder/Contents/MacOS/lang"
-
-cp PkgInfo "$appfolder/Contents"
-cp transgui.icns "$appfolder/Contents/Resources"
-sed -e "s/@prog_ver@/$prog_ver/" Info.plist > "$appfolder/Contents/Info.plist"

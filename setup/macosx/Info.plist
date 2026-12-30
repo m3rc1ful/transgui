@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>Transmission Remote GUI @prog_ver@</string>
+	<string>@prog_ver@</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.transgui</string>
 	<key>CFBundleSignature</key>
@@ -28,8 +28,20 @@
 	<string>@prog_ver@</string>
 	<key>CSResourcesFileMapped</key>
 	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>@min_macos@</string>
+	<key>LSArchitecturePriority</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>LSRequiresNativeExecution</key>
+	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Transmission Remote GUI connects to Transmission daemons on your local network.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

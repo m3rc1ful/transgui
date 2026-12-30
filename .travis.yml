@@ -145,31 +145,6 @@ matrix:
       after_success: *linux_after_success
       deploy: *deploy
 
-    - os: osx
-      osx_image: xcode11.3
-      stage: build
-      env:
-        - arch=osx
-        - sourceforge_mirror=pilotfiber
-        - artifact=./Release/transgui-$PROG_VER.dmg
-      install:
-        - sh -c 'cd setup/macosx && ./install_deps.sh'
-      script:
-        - echo -en 'travis_fold:start:build'
-        - sh -c 'cd setup/macosx && ./create_app_new.sh'
-        - echo -en 'travis_fold:end:build'
-      after_success:
-        - md5 $artifact
-        - shasum -a 1 $artifact
-        - shasum -a 256 $artifact
-        - if [ -n "$TRAVIS_TAG" ] ; then
-            curl -F "file=@$artifact" -F apikey=${virustotal} https://www.virustotal.com/vtapi/v2/file/scan ;
-            curl -F "file=@./transgui" -F apikey=${virustotal} https://www.virustotal.com/vtapi/v2/file/scan ;
-          else
-            setup/upload_asset.sh $artifact ;
-          fi
-      deploy: *deploy
-
 notifications:
   email:
     on_failure: true

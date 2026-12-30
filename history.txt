@@ -1,3 +1,9 @@
+5.19.0 (Dec 30, 2026)
+ - macOS: native Apple silicon (arm64) build. Requires macOS 27 or later. Intel Macs are no longer supported
+ - macOS: bundle OpenSSL 3, so HTTPS connections work without extra libraries
+ - macOS: sign the app bundle (ad-hoc) and move translations to Resources
+ - macOS: build with Lazarus 4.8 and FPC 3.2.4 on GitHub Actions
+
 5.18.0 (Oct 11, 2019)
  - Enable smart linking (#1252)
  - Add basic snap package files (#1109)

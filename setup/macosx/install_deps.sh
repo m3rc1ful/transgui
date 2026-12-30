@@ -1,25 +1,24 @@
-#!/bin/sh
+#!/bin/bash
+# Installs the native Apple silicon toolchain: Free Pascal and OpenSSL from
+# Homebrew, plus a Lazarus source checkout (Homebrew's Lazarus was Intel-only).
 
-set -x
-set -e
+set -euo pipefail
 
-lazarus_ver="2.0.8"
-fpc="fpc-3.0.4-macos-x86_64-laz-2"
-lazarus="LazarusIDE-2.0.8-macos-x86_64"
+lazarus_tag="lazarus_4_8"
+lazarus_commit="62c14a4d18c81f222127d42ce9b89b922c63fcbf"
+lazarus_dir="${LAZARUS_DIR:-$HOME/lazarus}"
 
-if [ -n "${sourceforge_mirror-}" ]; then
-  mirror_string="&use_mirror=${sourceforge_mirror}"
+brew install fpc openssl@3
+
+if [ ! -d "$lazarus_dir" ]; then
+  git clone --quiet --depth 1 --branch "$lazarus_tag" https://gitlab.com/freepascal.org/lazarus/lazarus.git "$lazarus_dir"
+  if [ "$(git -C "$lazarus_dir" rev-parse HEAD)" != "$lazarus_commit" ]; then
+    echo >&2 "Unexpected commit for $lazarus_tag"
+    rm -rf "$lazarus_dir"
+    exit 1
+  fi
 fi
 
-if [ ! -x "$(command -v fpc 2>&1)" ]; then
-  wget "https://downloads.sourceforge.net/project/lazarus/Lazarus%20macOS%20x86-64/Lazarus%20${lazarus_ver}/$fpc.pkg?r=&ts=$(date +%s)${mirror_string-}" -O "fpc.pkg"
-  sudo ln -s /usr/local/lib/fpc/3.0.4/ppcx64 /usr/local/bin/ppcx64
-  sudo installer -pkg "fpc.pkg" -target /
-  rm "fpc.pkg"
-fi
-
-if [ ! -x "$(command -v lazbuild 2>&1)" ]; then
-  wget "https://downloads.sourceforge.net/project/lazarus/Lazarus%20macOS%20x86-64/Lazarus%20${lazarus_ver}/$lazarus.pkg?r=&ts=$(date +%s)${mirror_string-}" -O "lazarus.pkg"
-  sudo installer -pkg "lazarus.pkg" -target /
-  rm "lazarus.pkg"
+if [ ! -x "$lazarus_dir/lazbuild" ]; then
+  make -C "$lazarus_dir" lazbuild
 fi
