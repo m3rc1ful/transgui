@@ -5,6 +5,12 @@ on:
     branches: [master]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner image (macos-26 is a stand-in when no macOS 27 runner is free)
+        type: choice
+        options: [xcode-27, macos-26]
+        default: xcode-27
 
 permissions:
   contents: read
@@ -12,7 +18,7 @@ permissions:
 jobs:
   build:
     # GitHub's macOS 27 image; it only exists for Apple silicon
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 45
     permissions:
       contents: write
