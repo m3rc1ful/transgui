@@ -618,24 +618,8 @@ procedure TRpc.InitSSL;
   end;
 {$endif darwin}
 {$endif unix}
-{$ifdef darwin}
-  // macOS has no public OpenSSL. Use the libraries bundled with the app.
-  procedure UseBundledOpenSSL;
-  var
-    dir: string;
-  begin
-    dir:=ExpandFileName(ExtractFilePath(ParamStr(0)) + '../Frameworks/');
-    if FileExists(dir + 'libssl.3.dylib') and FileExists(dir + 'libcrypto.3.dylib') then begin
-      DLLSSLName:=dir + 'libssl.3.dylib';
-      DLLUtilName:=dir + 'libcrypto.3.dylib';
-    end;
-  end;
-{$endif darwin}
 begin
   if IsSSLloaded then exit;
-{$ifdef darwin}
-  UseBundledOpenSSL;
-{$endif darwin}
 {$ifdef unix}
 {$ifndef darwin}
   CheckOpenSSL;

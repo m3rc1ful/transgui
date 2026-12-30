@@ -2201,6 +2201,12 @@ end;
 initialization
 begin
   SSLCS:= TCriticalSection.Create;
+{$IFDEF DARWIN}
+  // macOS aborts a program that loads the system's libcrypto.dylib. Only ever use
+  // the copies in the app bundle. This must be set before ssl_openssl initializes.
+  DLLSSLName := ExpandFileName(ExtractFilePath(ParamStr(0)) + '../Frameworks/libssl.3.dylib');
+  DLLUtilName := ExpandFileName(ExtractFilePath(ParamStr(0)) + '../Frameworks/libcrypto.3.dylib');
+{$ENDIF}
 end;
 
 finalization
