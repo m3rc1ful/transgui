@@ -100,6 +100,19 @@ def wait_for(what, check, timeout=25):
     return False
 
 
+# The first few exceptions with their call stacks, then the state at the crash.
+LLDB_SCRIPT = """settings set interpreter.stop-command-source-on-error false
+breakpoint set -n FPC_RAISEEXCEPTION -C "bt 25" -G true
+run
+bt 40
+register read
+memory read --format address --size 8 --count 400 --force "$sp - 1600"
+thread backtrace all -c 12
+kill
+quit
+"""
+
+
 def print_crash_report():
     """Prints what macOS recorded about the crash; the report appears a bit later."""
     pattern = os.path.expanduser("~/Library/Logs/DiagnosticReports/transgui*.ips")
@@ -116,13 +129,28 @@ def print_crash_report():
         for frame in report["threads"][report.get("faultingThread", 0)]["frames"][:60]:
             print("  ", images[frame["imageIndex"]].get("name"), hex(frame["imageOffset"]),
                   frame.get("symbol", ""))
-    print("running it again in the debugger")
-    try:
-        subprocess.run(["lldb", "--batch", "-o", "run", "-k", "bt", "-k", "disassemble --pc",
-                        "-k", "register read", "-k", "quit", "--", binary, "--home=" + home],
-                       stdin=subprocess.DEVNULL, timeout=90)
-    except subprocess.TimeoutExpired:
-        print("debugger timed out")
+        print("bottom of the stack:")
+        for frame in report["threads"][report.get("faultingThread", 0)]["frames"][-40:]:
+            print("  ", images[frame["imageIndex"]].get("name"), hex(frame["imageOffset"]),
+                  frame.get("symbol", ""))
+    print("requests seen:", seen)
+    for use_ssl in (1, 0):
+        print("running it again in the debugger, UseSSL =", use_ssl, flush=True)
+        del seen[:]
+        write_config(use_ssl)
+        script = os.path.join(out, "lldb.txt")
+        with open(script, "w") as f:
+            f.write(LLDB_SCRIPT)
+        # With no crash the app keeps running, so a timeout is the good outcome.
+        proc = subprocess.Popen(["lldb", "--batch", "-s", script, "--", binary, "--home=" + home],
+                                stdin=subprocess.DEVNULL)
+        try:
+            proc.wait(75)
+        except subprocess.TimeoutExpired:
+            print("still running")
+            subprocess.run(["pkill", "-9", "-f", binary])
+            proc.kill()
+        print("requests seen:", seen, flush=True)
 
 
 pem = os.path.join(out, "cert.pem")
@@ -133,17 +161,22 @@ ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain(pem + ".crt", pem)
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 server.socket = ctx.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
-threading.Thread(target=server.serve_forever, daemon=True).start()
+plain_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+for s in (server, plain_server):
+    threading.Thread(target=s.serve_forever, daemon=True).start()
 
-with open(os.path.join(home, "transgui.ini"), "w") as f:
-    f.write(f"""[Hosts]
+
+def write_config(use_ssl):
+    port = (server if use_ssl else plain_server).server_port
+    with open(os.path.join(home, "transgui.ini"), "w") as f:
+        f.write(f"""[Hosts]
 Count=1
 Host1=smoke
 CurHost=smoke
 [Connection.smoke]
 Host=127.0.0.1
-Port={server.server_port}
-UseSSL=1
+Port={port}
+UseSSL={use_ssl}
 [MainForm]
 FirstRun=0
 [Interface]
@@ -151,6 +184,9 @@ AskCheckNewVersion=0
 RefreshInterval=8
 LinksFromClipboard=0
 """)
+
+
+write_config(1)
 
 log = open(os.path.join(out, "app.log"), "w")
 app = subprocess.Popen([binary, "--home=" + home], stdout=log, stderr=log)
