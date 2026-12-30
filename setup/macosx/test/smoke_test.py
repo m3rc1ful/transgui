@@ -45,6 +45,7 @@ TORRENT = {
     "uploadLimit": 0, "uploadLimitMode": 0, "uploadLimited": False,
     "maxConnectedPeers": 50, "seeders": 1, "leechers": 1,
     "secondsDownloading": 60, "secondsSeeding": 0,
+    "files": [{"name": "smoke-test.iso", "length": 1000000, "bytesCompleted": 750000}],
 }
 SESSION_INFO = {
     "rpc-version": 17, "rpc-version-minimum": 14, "version": "4.0.6 (smoke)",
@@ -210,6 +211,10 @@ try:
         # An error dialog after adding would stop the refresh.
         count = seen.count("torrent-get")
         ok = ok and wait_for("list still refreshes", lambda: seen.count("torrent-get") > count + 1, 45)
+        # The app removes the torrent again if its add dialog fails to open.
+        if ok and "torrent-remove" in seen:
+            print("FAIL: the add dialog failed")
+            ok = False
     if sys.platform == "darwin":
         subprocess.run(["screencapture", "-x", os.path.join(out, "magnet.png")])
     ok = ok and app.poll() is None
