@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner image (macos-26 is a stand-in when no macOS 27 runner is free)
+        description: Runner image (macos-26 can't open magnet links with the app, so its test fails there)
         type: choice
         options: [xcode-27, macos-26]
         default: xcode-27
@@ -36,18 +36,10 @@ jobs:
         run: setup/macosx/create_app.sh
 
       - name: Smoke test
-        env:
-          RUNNER_IMAGE: ${{ inputs.runner || 'xcode-27' }}
         run: |
           hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" Release/*.dmg
           cp -R "$RUNNER_TEMP/dmg/Transmission Remote GUI.app" "$RUNNER_TEMP/"
           hdiutil detach "$RUNNER_TEMP/dmg"
-          if [ "$RUNNER_IMAGE" = macos-26 ]; then
-            # macOS refuses to open the app here; relax that in the test copy only
-            app="$RUNNER_TEMP/Transmission Remote GUI.app"
-            plutil -replace LSMinimumSystemVersion -string 26.0 "$app/Contents/Info.plist"
-            codesign --force --sign - "$app"
-          fi
           mkdir -p Release/test
           python3 setup/macosx/test/smoke_test.py "$RUNNER_TEMP/Transmission Remote GUI.app" Release/test
 

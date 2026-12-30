@@ -3,6 +3,7 @@
  - macOS: bundle OpenSSL 3, so HTTPS connections work without extra libraries
  - macOS: sign the app bundle (ad-hoc) and move translations to Resources
  - macOS: build with Lazarus 4.8 and FPC 3.2.4 on GitHub Actions
+ - fix: adding a torrent could fail at random when the list was refreshing at the same moment
 
 5.18.0 (Oct 11, 2019)
  - Enable smart linking (#1252)

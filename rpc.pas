@@ -751,8 +751,6 @@ begin
         end;
         Http.Document.Position:=0;
         jp:=TJSONParser.Create(Http.Document);
-        HttpLock.Leave;
-        locked:=False;
         RequestStartTime:=0;
         try
           try
@@ -768,6 +766,10 @@ begin
               break;
             end;
         end;
+        // Http.Document is shared: keep the lock until the reply is parsed and cleared,
+        // or a request from another thread may be sent empty
+        HttpLock.Leave;
+        locked:=False;
         try
           if obj is TJSONObject then begin
             res:=obj as TJSONObject;

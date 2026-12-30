@@ -4,7 +4,7 @@
 usage: smoke_test.py <path to transgui binary or .app> <output dir>
 
 The daemon is HTTPS with a self-signed certificate, so this also proves that
-the app can load OpenSSL. On macOS a magnet link is sent to the app as well.
+the app can load OpenSSL. A magnet link is sent to the running app as well.
 """
 import glob
 import http.server
@@ -25,6 +25,7 @@ os.makedirs(home, exist_ok=True)
 MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=smoke"
 SESSION = "smoke-session"
 seen = []
+added = []
 
 TORRENT = {
     "id": 1, "name": "smoke-test.iso", "status": 4, "error": 0, "errorString": "",
@@ -71,8 +72,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         req = json.loads(body)
         method = req["method"]
         seen.append(method)
+        if method == "torrent-add":
+            added.append(req["arguments"].get("filename"))
         args = {"session-get": SESSION_INFO, "session-stats": STATS,
                 "free-space": {"path": "/downloads", "size-bytes": 10**12},
+                "torrent-add": {"torrent-added": {"id": 1, "name": "smoke", "hashString": "0" * 40}},
                 "torrent-get": {"torrents": [TORRENT]}}.get(method, {})
         self.reply(200, json.dumps({"result": "success", "arguments": args,
                                     "tag": req.get("tag")}).encode())
@@ -196,14 +200,18 @@ try:
     if sys.platform == "darwin":
         time.sleep(3)
         subprocess.run(["screencapture", "-x", os.path.join(out, "main.png")])
-        if ok and is_app:
-            # The add-torrent dialog asks the daemon for its settings when it opens.
-            # The regular refresh (5 * RefreshInterval) is too slow to be mistaken for it.
-            before = seen.count("session-get")
+    if ok:
+        if is_app:
             subprocess.run(["open", "-a", target, MAGNET], check=True)
-            ok = wait_for("magnet link received", lambda: seen.count("session-get") > before, 12)
-            time.sleep(3)
-            subprocess.run(["screencapture", "-x", os.path.join(out, "magnet.png")])
+        else:
+            # a second instance hands the link to the running one
+            subprocess.run([binary, "--home=" + home, MAGNET], timeout=20, check=True)
+        ok = wait_for("magnet link added", lambda: MAGNET in added, 12)
+        # An error dialog after adding would stop the refresh.
+        count = seen.count("torrent-get")
+        ok = ok and wait_for("list still refreshes", lambda: seen.count("torrent-get") > count + 1, 45)
+    if sys.platform == "darwin":
+        subprocess.run(["screencapture", "-x", os.path.join(out, "magnet.png")])
     ok = ok and app.poll() is None
 finally:
     if app.poll() is None:
