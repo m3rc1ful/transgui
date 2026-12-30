@@ -43,6 +43,17 @@ jobs:
           mkdir -p Release/test
           python3 setup/macosx/test/smoke_test.py "$RUNNER_TEMP/Transmission Remote GUI.app" Release/test
 
+      - name: Print screenshots
+        if: always()
+        run: |
+          for f in Release/test/*.png; do
+            [ -e "$f" ] || continue
+            sips -Z 1100 -s format jpeg -s formatOptions 45 "$f" --out "$RUNNER_TEMP/shot.jpg" > /dev/null
+            echo "::group::$(basename "$f") as base64 JPEG"
+            base64 -b 180 -i "$RUNNER_TEMP/shot.jpg"
+            echo "::endgroup::"
+          done
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:

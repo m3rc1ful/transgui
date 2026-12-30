@@ -34,7 +34,7 @@ uses
 {$ifdef UNIX}
   cthreads,
   {$ifdef darwin}
-  maclocale,
+  maclocale, Math,
   {$else}
   clocale,
   {$endif}
@@ -55,6 +55,11 @@ begin
 
   if not CheckAppParams then exit;
 
+{$ifdef darwin}
+  // FPC enables floating point traps, which kill the app with SIGILL on Apple silicon
+  // when a system framework divides by zero. The LCL only masks them for GTK and Qt.
+  SetExceptionMask(GetExceptionMask + [exOverflow, exZeroDivide, exInvalidOp]);
+{$endif darwin}
   Application.Initialize;
   Application.CreateForm(TMainForm, MainForm);
   Application.Run;

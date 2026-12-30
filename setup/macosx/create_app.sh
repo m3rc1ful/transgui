@@ -44,7 +44,8 @@ app="$image/$appname.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/lang"
 
 mv "$root/units/transgui" "$app/Contents/MacOS/transgui"
-strip "$app/Contents/MacOS/transgui"
+# Only debug info: function names keep crash reports readable
+strip -S "$app/Contents/MacOS/transgui"
 cp "$root"/lang/transgui.* "$app/Contents/Resources/lang"
 cp transgui.icns "$app/Contents/Resources"
 cp "$root/LICENSE" "$app/Contents/Resources/LICENSE"

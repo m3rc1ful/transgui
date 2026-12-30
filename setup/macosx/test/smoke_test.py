@@ -6,6 +6,7 @@ usage: smoke_test.py <path to transgui binary or .app> <output dir>
 The daemon is HTTPS with a self-signed certificate, so this also proves that
 the app can load OpenSSL. On macOS a magnet link is sent to the app as well.
 """
+import glob
 import http.server
 import json
 import os
@@ -99,6 +100,31 @@ def wait_for(what, check, timeout=25):
     return False
 
 
+def print_crash_report():
+    """Prints what macOS recorded about the crash; the report appears a bit later."""
+    pattern = os.path.expanduser("~/Library/Logs/DiagnosticReports/transgui*.ips")
+    end = time.time() + 40
+    while not glob.glob(pattern) and time.time() < end:
+        time.sleep(1)
+    time.sleep(2)
+    for path in glob.glob(pattern)[-1:]:
+        with open(path) as f:
+            f.readline()
+            report = json.load(f)
+        print({k: report.get(k) for k in ("exception", "termination", "asi", "faultingThread")})
+        images = report.get("usedImages", [])
+        for frame in report["threads"][report.get("faultingThread", 0)]["frames"][:60]:
+            print("  ", images[frame["imageIndex"]].get("name"), hex(frame["imageOffset"]),
+                  frame.get("symbol", ""))
+    print("running it again in the debugger")
+    try:
+        subprocess.run(["lldb", "--batch", "-o", "run", "-k", "bt", "-k", "disassemble --pc",
+                        "-k", "register read", "-k", "quit", "--", binary, "--home=" + home],
+                       stdin=subprocess.DEVNULL, timeout=90)
+    except subprocess.TimeoutExpired:
+        print("debugger timed out")
+
+
 pem = os.path.join(out, "cert.pem")
 subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
                 "-subj", "/CN=localhost", "-keyout", pem, "-out", pem + ".crt"],
@@ -146,6 +172,9 @@ try:
 finally:
     if app.poll() is None:
         app.kill()
+        app.wait()
     log.close()
-    print(open(log.name).read())
+    print(open(log.name).read(), flush=True)
+    if sys.platform == "darwin" and app.returncode not in (0, -9):
+        print_crash_report()
 sys.exit(0 if ok else 1)
