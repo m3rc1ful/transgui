@@ -34,8 +34,10 @@ sed -i '' "s/'Version %s'/'Version %s Build $build'#13#10'Compiled by: $("$fpc" 
 # Free Pascal reads the minimum macOS version from this variable
 export MACOSX_DEPLOYMENT_TARGET="$min_macos"
 rm -f "$root/units/transgui"
+# Chained fixups, the default for recent macOS targets, need aligned pointers.
+# Free Pascal's FPC_THREADVARTABLES is packed, so use classic fixups instead.
 "$lazarus_dir/lazbuild" -B "$root/transgui.lpi" --lazarusdir="$lazarus_dir" --compiler="$fpc" \
-  --os=darwin --cpu=aarch64 --widgetset=cocoa --opt="-XR$(xcrun --show-sdk-path)"
+  --os=darwin --cpu=aarch64 --widgetset=cocoa --opt="-XR$(xcrun --show-sdk-path) -k-no_fixup_chains"
 
 image="$work/image"
 app="$image/$appname.app"
