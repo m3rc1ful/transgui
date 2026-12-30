@@ -17,7 +17,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check that the tag matches VERSION.txt
         if: github.ref_type == 'tag'
@@ -37,7 +37,7 @@ jobs:
           mkdir -p Release/test
           python3 setup/macosx/test/smoke_test.py "$RUNNER_TEMP/Transmission Remote GUI.app" Release/test
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: transgui-macos-arm64

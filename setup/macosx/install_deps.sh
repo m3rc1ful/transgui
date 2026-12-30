@@ -20,5 +20,5 @@ if [ ! -d "$lazarus_dir" ]; then
 fi
 
 if [ ! -x "$lazarus_dir/lazbuild" ]; then
-  make -C "$lazarus_dir" lazbuild
+  make -C "$lazarus_dir" lazbuild OPT="-XR$(xcrun --show-sdk-path)"
 fi

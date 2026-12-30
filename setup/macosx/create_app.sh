@@ -68,7 +68,7 @@ codesign --force --sign "$identity" "$app"
 # Checks: everything is arm64-only, self-contained and correctly signed
 codesign --verify --deep --strict --verbose=2 "$app"
 for bin in "$app/Contents/MacOS/transgui" "$frameworks"/*.dylib; do
-  test "$(lipo -archs "$bin")" = "arm64"
+  test "$(lipo -archs "$bin" | xargs)" = "arm64"
   if otool -L "$bin" | tail -n +2 | grep -E '/opt/homebrew|/usr/local'; then
     echo >&2 "$bin links to a library outside the bundle"
     exit 1
