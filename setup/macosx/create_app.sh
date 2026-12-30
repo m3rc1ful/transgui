@@ -36,8 +36,11 @@ export MACOSX_DEPLOYMENT_TARGET="$min_macos"
 rm -f "$root/units/transgui"
 # Chained fixups, the default for recent macOS targets, need aligned pointers.
 # Free Pascal's FPC_THREADVARTABLES is packed, so use classic fixups instead.
+# -OoNOSIZE undoes -Os from transgui.lpi: with it, Free Pascal's arm64 compiler
+# copies 4 times too much for some records and overwrites the stack (cgcpu.pas,
+# g_concatcopy: "len div size*2" iterations instead of "len div (size*2)").
 "$lazarus_dir/lazbuild" -B "$root/transgui.lpi" --lazarusdir="$lazarus_dir" --compiler="$fpc" \
-  --os=darwin --cpu=aarch64 --widgetset=cocoa --opt="-XR$(xcrun --show-sdk-path) -k-no_fixup_chains"
+  --os=darwin --cpu=aarch64 --widgetset=cocoa --opt="-XR$(xcrun --show-sdk-path) -k-no_fixup_chains -OoNOSIZE"
 
 image="$work/image"
 app="$image/$appname.app"
