@@ -39,7 +39,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
+	<string>TCocoaApplication</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Transmission Remote GUI connects to Transmission daemons on your local network.</string>
 	<key>CFBundleDocumentTypes</key>

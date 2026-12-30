@@ -34,44 +34,46 @@ unit URLListenerOSX;
 
 interface
 
-uses
-  Classes, SysUtils, CocoaAll, InternetConfig, AppleEvents;
-
 type
   THandlerProc = procedure(const url: string);
 
-  { TAppURLHandler }
-
-  TAppURLHandler = objcclass(NSObject)
-  public
-    procedure  getUrlwithReplyEvent(event: NSAppleEventDescriptor; eventReply: NSAppleEventDescriptor); message 'getUrl:withReplyEvent:';
-  public
-    callBack: THandlerProc;
-  end;
-
 procedure RegisterURLHandler(HandlerProc: THandlerProc);
-var
-  handler : TAppURLHandler;
-  eventManager: NSAppleEventManager;
 
 implementation
 
+uses
+  CocoaAll, CocoaApplication;
+
+type
+
+  { TAppURLHandler }
+
+  TAppURLHandler = class
+  public
+    callBack: THandlerProc;
+    procedure OpenURL(const url: NSURL);
+  end;
+
+var
+  handler: TAppURLHandler;
+
 { TAppURLHandler }
 
-procedure TAppURLHandler.getUrlwithReplyEvent(event: NSAppleEventDescriptor; eventReply: NSAppleEventDescriptor);
-var
-  url : NSString;
+procedure TAppURLHandler.OpenURL(const url: NSURL);
 begin
-  url:=event.paramDescriptorForKeyword(keyDirectObject).stringValue;
-  callBack(url.UTF8String);
+  callBack(url.absoluteString.UTF8String);
 end;
 
+// The LCL's application delegate receives all opened URLs and passes them on.
 procedure RegisterURLHandler(HandlerProc: THandlerProc);
 begin
-  handler:=TAppURLHandler.alloc.init;
+  if handler = nil then
+    handler:=TAppURLHandler.Create;
   handler.callBack:=HandlerProc;
-  eventManager:=NSAppleEventManager.sharedAppleEventManager;
-  eventManager.setEventHandler_andSelector_forEventClass_andEventID(handler,ObjCSelector(handler.getUrlwithReplyEvent), kInternetEventClass,kAEGetURL);
+  TCocoaApplication(NSApp).setOpenURLObserver(@handler.OpenURL);
 end;
+
+finalization
+  handler.Free;
 
 end.
