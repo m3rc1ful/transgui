@@ -817,7 +817,7 @@ function TRpc.RequestInfo(TorrentId: integer; const Fields: array of const; cons
 var
   req, args: TJSONObject;
   _fields: TJSONArray;
-  i: integer;
+  i, j: integer;
 begin
   Result:=nil;
   req:=TJSONObject.Create;
@@ -827,8 +827,15 @@ begin
     if TorrentId <> 0 then
       args.Add('ids', TJSONArray.Create([TorrentId]));
     _fields:=TJSONArray.Create(Fields);
-    for i:=Low(ExtraFields) to High(ExtraFields) do
-      _fields.Add(ExtraFields[i]);
+    // Transmission returns a field twice if it is requested twice,
+    // and such a reply is rejected as invalid JSON
+    for i:=Low(ExtraFields) to High(ExtraFields) do begin
+      j:=_fields.Count - 1;
+      while (j >= 0) and (_fields.Strings[j] <> ExtraFields[i]) do
+        Dec(j);
+      if j < 0 then
+        _fields.Add(ExtraFields[i]);
+    end;
     args.Add('fields', _fields);
     req.Add('arguments', args);
     Result:=SendRequest(req);

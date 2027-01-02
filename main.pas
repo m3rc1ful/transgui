@@ -47,7 +47,7 @@ uses
 
 const
   AppName = 'Transmission Remote GUI';
-  AppVersion = '5.19.0';
+  AppVersion = '5.19.1';
 
 resourcestring
   sAll = 'All torrents';

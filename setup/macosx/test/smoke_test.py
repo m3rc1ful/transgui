@@ -78,9 +78,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         args = {"session-get": SESSION_INFO, "session-stats": STATS,
                 "free-space": {"path": "/downloads", "size-bytes": 10**12},
                 "torrent-add": {"torrent-added": {"id": 1, "name": "smoke", "hashString": "0" * 40}},
-                "torrent-get": {"torrents": [TORRENT]}}.get(method, {})
-        self.reply(200, json.dumps({"result": "success", "arguments": args,
-                                    "tag": req.get("tag")}).encode())
+                "torrent-get": {"torrents": ["TORRENT"]}}.get(method, {})
+        reply = json.dumps({"result": "success", "arguments": args, "tag": req.get("tag")})
+        if method == "torrent-get":
+            # Like Transmission: only the requested fields, and twice if requested twice.
+            fields = [f for f in req["arguments"]["fields"] if f in TORRENT]
+            torrent = ", ".join(json.dumps(f) + ": " + json.dumps(TORRENT[f]) for f in fields)
+            reply = reply.replace('"TORRENT"', "{" + torrent + "}")
+        self.reply(200, reply.encode())
 
     def reply(self, code, data):
         self.send_response(code)

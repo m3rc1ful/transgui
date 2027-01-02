@@ -1,3 +1,6 @@
+5.19.1 (Jan 2, 2027)
+ - fix: connecting could fail with "Duplicate object member: "status""
+
 5.19.0 (Dec 30, 2026)
  - macOS: native Apple silicon (arm64) build. Requires macOS 27 or later. Intel Macs are no longer supported
  - macOS: bundle OpenSSL 3, so HTTPS connections work without extra libraries
