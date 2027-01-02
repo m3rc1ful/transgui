@@ -76,5 +76,5 @@ jobs:
           (cd Release && shasum -a 256 ./*.dmg > SHA256SUMS.txt)
           awk '/^[0-9]/ { n++ } n == 1' history.txt | tr -d '\r' > "$RUNNER_TEMP/notes.md"
           printf '\nThe app is not notarized. On first launch, allow it in System Settings > Privacy & Security > Open Anyway.\n' >> "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" --target "$GITHUB_SHA" Release/*.dmg Release/SHA256SUMS.txt \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" Release/*.dmg Release/SHA256SUMS.txt \
             --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
