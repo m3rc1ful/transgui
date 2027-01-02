@@ -2,6 +2,8 @@ name: macOS
 
 # Builds and tests the app. A push to main with a new version in VERSION.txt
 # also publishes it: this workflow creates the v<version> tag and the release.
+# With [no release] in the commit message it only builds. That build can be
+# published later with the publish_run input, which doesn't need a Mac.
 
 on:
   push:
@@ -18,12 +20,17 @@ on:
         description: Publish the version in VERSION.txt if the test passes (pushes to main do this for a new version)
         type: boolean
         default: false
+      publish_run:
+        description: Publish the app that this successful run built, instead of building (the number in the URL of the run)
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: ${{ !inputs.publish_run }}
     # GitHub's macOS 27 image; it only exists for Apple silicon
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 45
@@ -73,13 +80,48 @@ jobs:
             Release/test/app.log
 
       - name: Publish release
-        if: steps.version.outputs.release == 'true'
+        if: steps.version.outputs.release == 'true' && !contains(github.event.head_commit.message, '[no release]')
         env:
           GH_TOKEN: ${{ github.token }}
           tag: ${{ steps.version.outputs.tag }}
+        run: setup/macosx/publish.sh "$GITHUB_SHA"
+
+  publish:
+    if: ${{ inputs.publish_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.publish_run }}
+    steps:
+      - name: Check the run
+        id: run
         run: |
-          (cd Release && shasum -a 256 ./*.dmg > SHA256SUMS.txt)
-          awk '/^[0-9]/ { n++ } n == 1' history.txt | tr -d '\r' > "$RUNNER_TEMP/notes.md"
-          printf '\nThe app is not notarized. On first launch, allow it in System Settings > Privacy & Security > Open Anyway.\n' >> "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" Release/*.dmg Release/SHA256SUMS.txt \
-            --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+          [[ $RUN =~ ^[0-9]+$ ]] || { echo "not a run number: $RUN" >&2; exit 1; }
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq 'select(.conclusion == "success" and .head_branch == "main"
+            and .event != "pull_request" and .path == ".github/workflows/macos.yml") | .head_sha')
+          [ -n "$sha" ] || { echo "run $RUN isn't a successful macOS build of main" >&2; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # The sources of that build, for the version and the release notes
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+
+      - name: Check the version
+        id: version
+        env:
+          RELEASE_INPUT: true
+        run: setup/macosx/check_version.sh >> "$GITHUB_OUTPUT"
+
+      - name: Download the app
+        run: gh run download "$RUN" --name transgui-macos-arm64 --dir Release
+
+      - name: Publish release
+        env:
+          tag: ${{ steps.version.outputs.tag }}
+        run: setup/macosx/publish.sh "${{ steps.run.outputs.sha }}"

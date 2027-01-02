@@ -253,9 +253,6 @@ end;
 procedure UpdateColors;
 begin
   RunWithAppearance(@ResolveColors);
-  // TEMPORARY
-  writeln(NSStringToString(NSApplication(NSApp).effectiveAppearance.name), ' ', IntToHex(Colors[mcSidebar], 6));
-  flush(output);
 end;
 
 function MacColor(AColor: TMacColor): TColor;

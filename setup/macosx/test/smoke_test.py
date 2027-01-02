@@ -232,19 +232,6 @@ try:
     if sys.platform == "darwin":
         time.sleep(3)
         screenshot("main")
-        try:
-            set_dark(True)
-            time.sleep(5)
-            screenshot("dark")
-            set_dark(False)
-            time.sleep(3)
-            keystroke('keystroke "f" using command down', "search")
-            keystroke('keystroke "stop"', "search")
-            keystroke('key code 53', "main2")
-            keystroke('keystroke "," using command down', "settings")
-            keystroke('key code 53', "main2")
-        except subprocess.TimeoutExpired:
-            print("could not control the app")
     if ok:
         if is_app:
             subprocess.run(["open", "-a", target, MAGNET], check=True)
@@ -269,4 +256,35 @@ finally:
     print(open(log.name).read(), flush=True)
     if sys.platform == "darwin" and app.returncode not in (0, -9):
         print_crash_report()
+
+
+def take_screenshots():
+    """Shows more of the interface. Only for people to look at, so it can't fail the test."""
+    time.sleep(8)
+    subprocess.run(["osascript", "-e", 'tell application "System Events" to set frontmost of '
+                    'process "transgui" to true'], timeout=20)
+    set_dark(True)
+    time.sleep(5)
+    screenshot("dark")
+    keystroke('keystroke "," using command down', "dark-settings")
+    set_dark(False)
+    time.sleep(4)
+    screenshot("light-settings")
+    keystroke('key code 53', "light")
+    keystroke('keystroke "f" using command down', "light")
+    keystroke('keystroke "stop"', "search")
+
+
+if sys.platform == "darwin" and ok:
+    write_config(1)
+    with open(os.path.join(out, "screenshots.log"), "w") as log:
+        app = subprocess.Popen([binary, "--home=" + home], stdout=log, stderr=log)
+        try:
+            take_screenshots()
+        except subprocess.TimeoutExpired:
+            print("could not control the app")
+        finally:
+            app.kill()
+            app.wait()
+    print(open(log.name).read(), flush=True)
 sys.exit(0 if ok else 1)

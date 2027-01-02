@@ -1,3 +1,9 @@
+5.20.0 (Jan 2, 2027)
+ - macOS: new interface for macOS 27: native window toolbar with a search field, sidebar, rounded lists, new icons and progress bars
+ - macOS: colors follow dark mode and the accent color, also while the app is running
+ - macOS: About and Settings are in the application menu, Cmd+F starts a search
+ - New application icon
+
 5.19.1 (Jan 2, 2027)
  - fix: connecting could fail with "Duplicate object member: "status""
 
