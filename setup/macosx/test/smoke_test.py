@@ -45,7 +45,9 @@ TORRENT = {
     "uploadLimit": 0, "uploadLimitMode": 0, "uploadLimited": False,
     "maxConnectedPeers": 50, "seeders": 1, "leechers": 1,
     "secondsDownloading": 60, "secondsSeeding": 0,
-    "files": [{"name": "smoke-test.iso", "length": 1000000, "bytesCompleted": 750000}],
+    "files": [{"name": "smoke/" + name, "length": 250000, "bytesCompleted": done} for name, done in
+              (("a/1.iso", 250000), ("b/2.iso", 250000), ("b/3.iso", 187500), ("readme.txt", 62500))],
+    "priorities": [0, 1, -1, 0], "wanted": [1, 1, 1, 0],
 }
 TORRENTS = [TORRENT] + [
     dict(TORRENT, id=i, name=name, status=status, leftUntilDone=left, haveValid=1000000 - left,

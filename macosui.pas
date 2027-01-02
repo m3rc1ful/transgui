@@ -782,8 +782,8 @@ begin
   item:=SearchItem(AForm);
   if item = nil then exit;
   s:=StrToNSString(AText);
-  // Setting the text while the user types it would move the caret
-  if not item.searchField.stringValue.isEqualToString(s) then
+  // Not while the user types, the text may still be on its way to OnSearch
+  if (item.searchField.currentEditor = nil) and not item.searchField.stringValue.isEqualToString(s) then
     item.searchField.setStringValue(s);
   if boolean(item.searchField.isEnabled) <> AEnabled then
     item.searchField.setEnabled(AEnabled);

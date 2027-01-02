@@ -5041,6 +5041,13 @@ begin
         panDetailsWait.BringToFront;
       end;
 
+{$ifdef LCLCocoa}
+    // The application is only idle after user input. The window toolbar and
+    // the colors must not wait for it.
+    UpdateUI;
+    MacUpdateUI;
+{$endif LCLCocoa}
+
 {$ifdef LCLcarbon}
     THackApplication(Application).ProcessAsyncCallQueue;
     if Active and (WindowState <> wsMinimized) then begin
