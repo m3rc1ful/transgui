@@ -1,5 +1,8 @@
 name: macOS
 
+# Builds and tests the app. A push to master with a new version in VERSION.txt
+# also publishes it: this workflow creates the v<version> tag and the release.
+
 on:
   push:
     branches: [master]
@@ -12,7 +15,7 @@ on:
         options: [xcode-27, macos-26]
         default: xcode-27
       release:
-        description: Publish a release of the version in VERSION.txt if the test passes
+        description: Publish the version in VERSION.txt if the test passes (pushes to master do this for a new version)
         type: boolean
         default: false
 
@@ -29,9 +32,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check that the tag matches VERSION.txt
-        if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(cat VERSION.txt)"
+      - name: Check the version
+        id: version
+        env:
+          RELEASE_INPUT: ${{ inputs.release }}
+        run: setup/macosx/check_version.sh >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: setup/macosx/install_deps.sh
@@ -68,11 +73,11 @@ jobs:
             Release/test/app.log
 
       - name: Publish release
-        if: github.ref_type == 'tag' || inputs.release
+        if: steps.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          tag: ${{ steps.version.outputs.tag }}
         run: |
-          tag="v$(tr -d '\r\n' < VERSION.txt)"
           (cd Release && shasum -a 256 ./*.dmg > SHA256SUMS.txt)
           awk '/^[0-9]/ { n++ } n == 1' history.txt | tr -d '\r' > "$RUNNER_TEMP/notes.md"
           printf '\nThe app is not notarized. On first launch, allow it in System Settings > Privacy & Security > Open Anyway.\n' >> "$RUNNER_TEMP/notes.md"
