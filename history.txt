@@ -1,3 +1,7 @@
+5.20.1 (Jan 2, 2027)
+ - fix: "Connection reset by peer" every few seconds with servers that close idle connections, such as Apache as a reverse proxy
+ - macOS: the menu bar icon is a line drawing of the application icon
+
 5.20.0 (Jan 2, 2027)
  - macOS: new interface for macOS 27: native window toolbar with a search field, sidebar, rounded lists, new icons and progress bars
  - macOS: colors follow dark mode and the accent color, also while the app is running

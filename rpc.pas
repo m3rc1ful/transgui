@@ -103,6 +103,7 @@ type
     XTorrentSession: string;
     FMainThreadId: TThreadID;
     FRpcPath: string;
+    FLastReplyTime: TDateTime;
 
     function GetConnected: boolean;
     function GetConnecting: boolean;
@@ -154,7 +155,7 @@ var
 
 implementation
 
-uses Main, ssl_openssl_lib, synafpc, blcksock;
+uses Main, ssl_openssl_lib, synafpc, blcksock, synsock;
 
 { TRpcThread }
 
@@ -637,12 +638,15 @@ var
   jp: TJSONParser;
   s: string;
   i, j, OldTimeOut, RetryCnt: integer;
-  locked, r: boolean;
+  locked, r, reused, CanRepeat: boolean;
 begin
   if FRpcPath = '' then
     FRpcPath:=DefaultRpcPath;
   Status:='';
   Result:=nil;
+  // Requests that change nothing on the server
+  s:=req.Strings['method'];
+  CanRepeat:=(Copy(s, Length(s) - 3, 4) = '-get') or (s = 'session-stats') or (s = 'free-space');
   RetryCnt:=2;
   i:=0;
   repeat
@@ -650,6 +654,12 @@ begin
     HttpLock.Enter;
     locked:=True;
     try
+      // Servers close idle connections, e.g. Apache after 5 seconds. That can happen
+      // while a request is on its way, so it is unknown whether the server handled it.
+      // Requests that can't be sent again don't use a connection that was idle.
+      if not CanRepeat and (Abs(Now - FLastReplyTime) > 1/SecsPerDay) then
+        Http.Sock.CloseSocket;
+      reused:=Http.Sock.Socket <> INVALID_SOCKET;
       OldTimeOut:=Http.Timeout;
       RequestStartTime:=Now;
       Http.Document.Clear;
@@ -666,7 +676,15 @@ begin
       finally
         Http.Timeout:=OldTimeOut;
       end;
+      FLastReplyTime:=Now;
       if not r then begin
+        if reused and CanRepeat and (Http.Sock.LastError <> WSAETIMEDOUT) then begin
+          // The server closed the idle connection. Try once more with a new one.
+          Http.Sock.CloseSocket;
+          CanRepeat:=False;
+          Inc(RetryCnt);
+          continue;
+        end;
         if FMainThreadId <> GetCurrentThreadId then
           ReconnectAllowed:=True;
         Status:=Http.Sock.LastErrorDesc;

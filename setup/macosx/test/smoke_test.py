@@ -26,6 +26,8 @@ MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=smoke"
 SESSION = "smoke-session"
 seen = []
 added = []
+dropped = []
+logins = []
 
 TORRENT = {
     "id": 1, "name": "smoke-test.iso", "status": 4, "error": 0, "errorString": "",
@@ -70,13 +72,20 @@ STATS.update(activeTorrentCount=1, pausedTorrentCount=0, torrentCount=1,
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    last_reply = None
 
     def log_message(self, *args):
         pass
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        # Apache closes idle connections after 5 seconds, at times just when the next request arrives.
+        if self.last_reply and time.time() - self.last_reply > 1.5:
+            dropped.append(json.loads(body)["method"])
+            self.close_connection = True
+            return
         if self.headers.get("X-Transmission-Session-Id") != SESSION:
+            logins.append(time.time())
             return self.reply(409, b"")
         req = json.loads(body)
         method = req["method"]
@@ -103,6 +112,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+        self.last_reply = time.time()
 
 
 def wait_for(what, check, timeout=25):
@@ -244,6 +254,10 @@ try:
         # An error dialog after adding would stop the refresh.
         count = seen.count("torrent-get")
         ok = ok and wait_for("list still refreshes", lambda: seen.count("torrent-get") > count + 1, 45)
+        # A connection that the server closed must not show up as a connection error.
+        if ok and not (dropped and len(logins) == 1):
+            print("FAIL: dropped", dropped, "and connected", len(logins), "times")
+            ok = False
         # The app removes the torrent again if its add dialog fails to open.
         if ok and "torrent-remove" in seen:
             print("FAIL: the add dialog failed")

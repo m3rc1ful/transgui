@@ -532,14 +532,20 @@ end;
 procedure MacSetMenuBarIcon(ATrayIcon: TCustomTrayIcon);
 const
   IconSize = 18;
+  // The application icon as a line drawing, twice the size for Retina displays
+  IconSvg: string =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 18 18"><g fill="none" st' +
+    'roke="#000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 1.6h9.2"' +
+    ' stroke-width="1.8"/><path d="M9 1.6v9.2M6.3 8.3 9 11l2.7-2.7"/><path d="M6.4 5.2H5.1a1.5 1.5 0 0 0-' +
+    '1.45 1.15L2 13.4v1.9a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-1.9l-1.65-7.05A1.5 1.5 0 0 0 12' +
+    '.9 5.2h-1.3M2 13.4h14"/></g></svg>';
 var
   img: NSImage;
   bmp: TBitmap;
 begin
-  img:=SymbolImage('arrow.up.arrow.down.circle');
+  img:=NSImage.alloc.initWithData(NSData.dataWithBytes_length(PChar(IconSvg), Length(IconSvg)));
   if img = nil then exit;
-  img:=img.imageWithSymbolConfiguration(
-    NSImageSymbolConfiguration.configurationWithPointSize_weight(IconSize*1.6, SymbolWeightMedium));
+  img.autorelease;
   bmp:=TBitmap.Create;
   try
     RenderSymbol(img, NSColor.blackColor, 0, IconSize*2, bmp);
