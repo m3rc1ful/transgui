@@ -8135,6 +8135,9 @@ begin
     if FCurConn <> '' then
       title:=FCurConn;
     subtitle:=FMacSpeeds;
+    // The server is slow to respond
+    if FSlowResponse.Visible then
+      subtitle:=subtitle + '   ' + sWaiting + '…';
   end;
   MacSyncToolbar(Self, title, subtitle);
   MacSetSearch(Self, edSearch.Text, edSearch.Enabled);

@@ -207,6 +207,9 @@ begin
   FGrid.OnAfterSort:=@DoAfterSort;
   FGrid.OnQuickSearch:=@DoQuickSearch;
   FGrid.OnDrawCell:=@DoDrawCell;
+{$ifdef LCLCocoa}
+  FGrid.StripeColumn:=idxFileIndex;
+{$endif LCLCocoa}
 end;
 
 destructor TFilesTree.Destroy;

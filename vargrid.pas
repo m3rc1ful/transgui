@@ -98,6 +98,7 @@ type
     FStrEditor: TVarGridStringEditor;
 {$ifdef LCLCocoa}
     FSidebar: boolean;
+    FStripeColumn: integer;
 {$endif LCLCocoa}
 
     function GetRow: integer;
@@ -121,6 +122,7 @@ type
     procedure DoSearchTimer(Sender: TObject);
 {$ifdef LCLCocoa}
     function IsRowHighlighted(aRow: integer): boolean;
+    function IsRowStriped(aRow: integer): boolean;
     procedure DrawMacRow(aRow: integer; const aRect: TRect);
     procedure DrawMacRowEnd(aRow: integer);
     procedure DrawMacHeader(aCol, aRow: integer; const aRect: TRect; aState: TGridDrawState);
@@ -184,6 +186,9 @@ type
 {$ifdef LCLCocoa}
     // Draws the selection like the source list of a window
     property Sidebar: boolean read FSidebar write FSidebar;
+    // The data column with the number of the row among the visible rows,
+    // for grids that hide rows. The stripes depend on it.
+    property StripeColumn: integer read FStripeColumn write FStripeColumn;
 {$endif LCLCocoa}
   published
     property Align;
@@ -790,6 +795,20 @@ begin
   end;
 end;
 
+function TVarGrid.IsRowStriped(aRow: integer): boolean;
+var
+  v: variant;
+begin
+  if Sidebar then
+    exit(False);
+  Result:=Odd(aRow - FixedRows);
+  if StripeColumn <> 0 then begin
+    v:=Items[StripeColumn, aRow - FixedRows];
+    if not VarIsNull(v) and not VarIsEmpty(v) then
+      Result:=Odd(integer(v));
+  end;
+end;
+
 // Fills the part of the row inside aRect. The shape spans the whole width of the
 // grid, so its rounded ends only show up in the first and the last cell.
 procedure TVarGrid.DrawMacRow(aRow: integer; const aRect: TRect);
@@ -807,7 +826,7 @@ begin
       MacFillRoundRect(Canvas, R, aRect, 6, MacColor(mcSelection));
   end
   else
-    if not Sidebar and Odd(aRow - FixedRows) then
+    if IsRowStriped(aRow) then
       MacFillRoundRect(Canvas, R, aRect, 6, MacColor(mcAlternateRow));
 end;
 
