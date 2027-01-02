@@ -620,6 +620,10 @@ begin
       Exclude(aState, gdSelected);
 
   PrepareCanvas(aCol, aRow, aState);
+{$ifdef LCLCocoa}
+  // The selection is a light tint, which needs no other text color
+  Canvas.Font.Color:=clWindowText;
+{$endif LCLCocoa}
   if DefaultDrawing then
     SetupCell(aCol, aRow, aState, ca);
 {$ifdef LCLCocoa}
@@ -796,7 +800,6 @@ begin
   else
     if not Sidebar and Odd(aRow - FixedRows) then
       MacFillRoundRect(Canvas, R, aRect, 6, MacColor(mcAlternateRow));
-  Canvas.Font.Color:=clWindowText;
 end;
 
 procedure TVarGrid.DrawMacHeader(aCol, aRow: integer; const aRect: TRect; aState: TGridDrawState);
