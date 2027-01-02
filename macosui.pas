@@ -25,11 +25,12 @@ unit MacOSUI;
 
 {$mode objfpc}{$H+}
 {$modeswitch objectivec2}
+{$modeswitch cblocks}
 
 interface
 
 uses
-  Classes, SysUtils, Types, Forms, Controls, Graphics, ActnList, Menus, ImgList, ExtCtrls;
+  Classes, SysUtils, Types, Forms, Controls, Graphics, ActnList, Menus, ImgList, ExtCtrls, ComCtrls;
 
 type
   TMacColor = (mcAccent, mcFinished, mcTrack, mcSelection, mcSidebarSelection,
@@ -76,6 +77,14 @@ procedure MacSetSearch(AForm: TCustomForm; const AText: string; AEnabled: boolea
 procedure MacFocusSearch(AForm: TCustomForm);
 function MacSearchFocused(AForm: TCustomForm): boolean;
 
+// Views draw outside of their bounds by default. A grid must not, that is
+// where its scroll bars are.
+procedure MacClipToBounds(AControl: TWinControl);
+// The Dock shows the icon of the bundle instead of Application.Icon
+procedure MacUseBundleIcon;
+// Removes the borders around the panels
+procedure MacFlatStatusBar(AStatusBar: TStatusBar);
+
 // Moves About and Settings to the application menu
 procedure MacSetAppMenu(AAbout, ASettings: TMenuItem);
 
@@ -84,7 +93,7 @@ implementation
 uses
   Math, IntfGraphics, GraphType, LCLType, MacOSAll,
   CocoaAll, CocoaConfig, CocoaUtils, CocoaGDIObjects, CocoaWindows, CocoaToolBar,
-  Cocoa_Extra;
+  CocoaPrivate, CocoaStatusBar, Cocoa_Extra;
 
 const
   SIdConnections = 'connections';
@@ -182,10 +191,23 @@ var
 
 { Colors }
 
-procedure UseCurrentAppearance;
+type
+  NSViewNew = objccategory external (NSView)
+    procedure setClipsToBounds(newValue: ObjCBOOL); message 'setClipsToBounds:';
+  end;
+
+  TAppearanceBlock = reference to procedure; cdecl; cblock;
+
+  NSAppearanceNew = objccategory external (NSAppearance)
+    procedure performAsCurrentDrawingAppearance(block: TAppearanceBlock);
+      message 'performAsCurrentDrawingAppearance:';
+  end;
+
+// Dynamic colors resolve to the appearance of the current drawing context,
+// so code that runs outside of drawing has to choose one
+procedure RunWithAppearance(ABlock: TAppearanceBlock);
 begin
-  // Dynamic colors resolve to the appearance of the current drawing context
-  NSAppearance.setCurrentAppearance(NSApplication(NSApp).effectiveAppearance);
+  NSApplication(NSApp).effectiveAppearance.performAsCurrentDrawingAppearance(ABlock);
 end;
 
 function ToColor(AColor: NSColor; ABackground: TColor): TColor;
@@ -207,12 +229,11 @@ begin
   Result:=RGBToColor(Blend(r, Red(ABackground)), Blend(g, Green(ABackground)), Blend(b, Blue(ABackground)));
 end;
 
-procedure UpdateColors;
+procedure ResolveColors; cdecl;
 var
   back: TColor;
   rows: NSArray;
 begin
-  UseCurrentAppearance;
   back:=ToColor(NSColor.textBackgroundColor, clWhite);
   Colors[mcAccent]:=ToColor(NSColor.controlAccentColor, back);
   Colors[mcFinished]:=ToColor(NSColor.systemGreenColor, back);
@@ -227,6 +248,14 @@ begin
   if (rows <> nil) and (rows.count > 1) then
     Colors[mcAlternateRow]:=ToColor(NSColor(rows.objectAtIndex(1)), back);
   ColorsValid:=True;
+end;
+
+procedure UpdateColors;
+begin
+  RunWithAppearance(@ResolveColors);
+  // TEMPORARY
+  writeln(NSStringToString(NSApplication(NSApp).effectiveAppearance.name), ' ', IntToHex(Colors[mcSidebar], 6));
+  flush(output);
 end;
 
 function MacColor(AColor: TMacColor): TColor;
@@ -422,18 +451,20 @@ begin
 
     raw.Init;
     raw.Description.Init_BPP32_B8G8R8A8_BIO_TTB(ASize, ASize);
+    // ARGB in memory. The LCL loses the alpha channel of BGRA.
+    raw.Description.ByteOrder:=riboMSBFirst;
     raw.CreateData(True);
     for y:=0 to ASize - 1 do begin
       src:=PByte(rep.bitmapData) + y*rep.bytesPerRow;
       dst:=raw.Data + y*ASize*4;
       for x:=0 to ASize - 1 do begin
-        // premultiplied RGBA to plain BGRA
+        // premultiplied RGBA to plain ARGB
         a:=src[3];
         if a > 0 then begin
-          dst[0]:=Min(255, src[2]*255 div a);
-          dst[1]:=Min(255, src[1]*255 div a);
-          dst[2]:=Min(255, src[0]*255 div a);
-          dst[3]:=a;
+          dst[0]:=a;
+          dst[1]:=Min(255, src[0]*255 div a);
+          dst[2]:=Min(255, src[1]*255 div a);
+          dst[3]:=Min(255, src[2]*255 div a);
         end;
         Inc(src, 4);
         Inc(dst, 4);
@@ -450,8 +481,13 @@ begin
   end;
 end;
 
-procedure MacLoadSymbols(AImages: TCustomImageList);
 var
+  // The argument for LoadSymbols, a block takes none
+  SymbolList: TCustomImageList;
+
+procedure LoadSymbols; cdecl;
+var
+  AImages: TCustomImageList absolute SymbolList;
   i, size: integer;
   img: NSImage;
   config: NSImageSymbolConfiguration;
@@ -461,7 +497,6 @@ begin
   pool:=NSAutoreleasePool.alloc.init;
   AImages.BeginUpdate;
   try
-    UseCurrentAppearance;
     AImages.Scaled:=True;
     size:=AImages.Width*2;
     AImages.RegisterResolutions([AImages.Width, size]);
@@ -489,6 +524,12 @@ begin
     AImages.EndUpdate;
     pool.release;
   end;
+end;
+
+procedure MacLoadSymbols(AImages: TCustomImageList);
+begin
+  SymbolList:=AImages;
+  RunWithAppearance(@LoadSymbols);
 end;
 
 procedure MacSetMenuBarIcon(ATrayIcon: TCustomTrayIcon);
@@ -766,6 +807,24 @@ var
 begin
   item:=SearchItem(AForm);
   Result:=(item <> nil) and (item.searchField.currentEditor <> nil);
+end;
+
+procedure MacClipToBounds(AControl: TWinControl);
+begin
+  if AControl.HandleAllocated then
+    NSObject(AControl.Handle).lclContentView.setClipsToBounds(True);
+end;
+
+procedure MacUseBundleIcon;
+begin
+  NSApplication(NSApp).setApplicationIconImage(nil);
+end;
+
+procedure MacFlatStatusBar(AStatusBar: TStatusBar);
+begin
+  AStatusBar.HandleNeeded;
+  NSButtonCell(TCocoaStatusBar(AStatusBar.Handle).panelCell).setBordered(False);
+  AStatusBar.Invalidate;
 end;
 
 procedure MacSetAppMenu(AAbout, ASettings: TMenuItem);

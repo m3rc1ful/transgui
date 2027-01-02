@@ -127,6 +127,9 @@ type
 {$endif LCLCocoa}
 
   protected
+{$ifdef LCLCocoa}
+    procedure CreateWnd; override;
+{$endif LCLCocoa}
     procedure SizeChanged(OldColCount, OldRowCount: Integer); override;
     procedure DrawCell(aCol,aRow: Integer; aRect: TRect; aState:TGridDrawState); override;
     procedure ColRowMoved(IsColumn: Boolean; FromIndex,ToIndex: Integer); override;
@@ -768,6 +771,12 @@ begin
 end;
 
 {$ifdef LCLCocoa}
+procedure TVarGrid.CreateWnd;
+begin
+  inherited CreateWnd;
+  MacClipToBounds(Self);
+end;
+
 function TVarGrid.IsRowHighlighted(aRow: integer): boolean;
 var
   F: TCustomForm;

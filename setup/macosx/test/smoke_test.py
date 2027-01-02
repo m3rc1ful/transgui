@@ -214,6 +214,14 @@ def set_dark(dark):
                     "preferences to set dark mode to " + str(dark).lower()], timeout=20)
 
 
+def keystroke(keys, name):
+    """Presses the keys in the app and takes a screenshot of the result."""
+    script = 'tell application "System Events" to ' + keys
+    subprocess.run(["osascript", "-e", script], timeout=20)
+    time.sleep(3)
+    screenshot(name)
+
+
 write_config(1)
 
 log = open(os.path.join(out, "app.log"), "w")
@@ -230,8 +238,13 @@ try:
             screenshot("dark")
             set_dark(False)
             time.sleep(3)
+            keystroke('keystroke "f" using command down', "search")
+            keystroke('keystroke "stop"', "search")
+            keystroke('key code 53', "main2")
+            keystroke('keystroke "," using command down', "settings")
+            keystroke('key code 53', "main2")
         except subprocess.TimeoutExpired:
-            print("could not switch to dark mode")
+            print("could not control the app")
     if ok:
         if is_app:
             subprocess.run(["open", "-a", target, MAGNET], check=True)

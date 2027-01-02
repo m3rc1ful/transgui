@@ -680,6 +680,9 @@ type
     FLastPieces: string;
     FLastPieceCount: integer;
     FLastDone: double;
+{$ifdef LCLCocoa}
+    FMacSpeeds: string;
+{$endif LCLCocoa}
     FCurConn: string;
     FPathMap: TStringList;
     FLastFilerIndex: integer;
@@ -6391,6 +6394,9 @@ begin
   if ss = '' then ss := Format(SUnlimited,[]) else ss := ss + '/s';
   StatusBar.Panels[1].Text:=Format(sDownSpeed, [GetHumanSize(DownSpeed, 1)]) + ' (' + s + ')';
   StatusBar.Panels[2].Text:=Format(sUpSpeed, [GetHumanSize(UpSpeed, 1)]) + ' (' + ss + ')';
+{$ifdef LCLCocoa}
+  FMacSpeeds:=Format('↓ %s/s   ↑ %s/s', [GetHumanSize(DownSpeed, 1), GetHumanSize(UpSpeed, 1)]);
+{$endif LCLCocoa}
 
 {$ifndef LCLcarbon}
   // There is memory leak in TTrayIcon implementation for Mac.
@@ -8056,6 +8062,12 @@ begin
 
   MacLoadSymbols(ImageList16);
   MacSetMenuBarIcon(TrayIcon);
+  MacUseBundleIcon;
+  txMagnetLink.ParentColor:=True;
+  MacFlatStatusBar(StatusBar);
+  // Keeps the text out of the round corner of the window
+  StatusBar.BorderSpacing.Left:=14;
+  StatusBar.BorderSpacing.Bottom:=4;
   // Lets the LCL choose the sharp images on Retina displays
   for i:=0 to ComponentCount - 1 do
     if (Components[i] is TMenu) and (TMenu(Components[i]).Images <> nil) then
@@ -8122,9 +8134,7 @@ begin
   if RpcObj.Connected then begin
     if FCurConn <> '' then
       title:=FCurConn;
-    subtitle:=StatusBar.Panels[1].Text;
-    if subtitle <> '' then
-      subtitle:=subtitle + '   ' + StatusBar.Panels[2].Text;
+    subtitle:=FMacSpeeds;
   end;
   MacSyncToolbar(Self, title, subtitle);
   MacSetSearch(Self, edSearch.Text, edSearch.Enabled);
