@@ -98,7 +98,7 @@ Requires a Mac with Apple silicon and macOS 27 or later.
 
 To build it yourself, run `setup/macosx/create_app.sh`. It needs [Homebrew](https://brew.sh/) and the Xcode command line tools.
 
-To release a new version, set it in `VERSION.txt`, `main.pas` (`AppVersion`) and `transgui.lpi`, add it to the top of `history.txt`, and push to `master`. GitHub Actions builds and tests the app, then creates the tag and the release.
+To release a new version, set it in `VERSION.txt`, `main.pas` (`AppVersion`) and `transgui.lpi`, add it to the top of `history.txt`, and push to `main`. GitHub Actions builds and tests the app, then creates the tag and the release.
 
 ## Command line parameters
 

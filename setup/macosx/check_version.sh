@@ -13,7 +13,7 @@ if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
   release=true
 elif [ "${RELEASE_INPUT:-}" = true ]; then
   release=true
-elif [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF_NAME:-}" = master ]; then
+elif [ "${GITHUB_EVENT_NAME:-}" = push ] && [[ "${GITHUB_REF_NAME:-}" =~ ^(main|master)$ ]]; then
   # Exit code 2 means there is no such tag; anything else is a real error.
   rc=0
   git ls-remote --exit-code origin "refs/tags/$tag" > /dev/null || rc=$?

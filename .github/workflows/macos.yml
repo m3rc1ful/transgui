@@ -1,11 +1,11 @@
 name: macOS
 
-# Builds and tests the app. A push to master with a new version in VERSION.txt
+# Builds and tests the app. A push to main with a new version in VERSION.txt
 # also publishes it: this workflow creates the v<version> tag and the release.
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ on:
         options: [xcode-27, macos-26]
         default: xcode-27
       release:
-        description: Publish the version in VERSION.txt if the test passes (pushes to master do this for a new version)
+        description: Publish the version in VERSION.txt if the test passes (pushes to main do this for a new version)
         type: boolean
         default: false
 
