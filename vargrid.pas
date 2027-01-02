@@ -96,6 +96,9 @@ type
     FOldOpt: TGridOptions;
     FNoDblClick: boolean;
     FStrEditor: TVarGridStringEditor;
+{$ifdef LCLCocoa}
+    FSidebar: boolean;
+{$endif LCLCocoa}
 
     function GetRow: integer;
     function GetRowSelected(RowIndex: integer): boolean;
@@ -116,6 +119,12 @@ type
     procedure DrawCellCheckboxBitmaps(const aCol,aRow: Integer; const aRect: TRect);
     function FindRow(const SearchStr: string; StartRow: integer): integer;
     procedure DoSearchTimer(Sender: TObject);
+{$ifdef LCLCocoa}
+    function IsRowHighlighted(aRow: integer): boolean;
+    procedure DrawMacRow(aRow: integer; const aRect: TRect);
+    procedure DrawMacRowEnd(aRow: integer);
+    procedure DrawMacHeader(aCol, aRow: integer; const aRect: TRect; aState: TGridDrawState);
+{$endif LCLCocoa}
 
   protected
     procedure SizeChanged(OldColCount, OldRowCount: Integer); override;
@@ -169,6 +178,10 @@ type
     property SelCount: integer read FSelCount;
     property Row: integer read GetRow write SetRow;
     property FirstVisibleColumn: integer read FFirstVisibleColumn;
+{$ifdef LCLCocoa}
+    // Draws the selection like the source list of a window
+    property Sidebar: boolean read FSidebar write FSidebar;
+{$endif LCLCocoa}
   published
     property Align;
     property AlternateColor;
@@ -249,11 +262,18 @@ procedure Register;
 implementation
 
 uses Variants, Math, GraphType, lclintf, Themes, types, lclproc
-    {$ifdef LCLcarbon} , carbonproc {$endif LCLcarbon};
+    {$ifdef LCLcarbon} , carbonproc {$endif LCLcarbon}
+    {$ifdef LCLCocoa} , MacOSUI {$endif LCLCocoa};
 
 const
   roSelected = 1;
   roCurRow   = 2;
+{$ifdef LCLCocoa}
+  // Distance between the edge of the grid and the shape behind a row
+  MacRowInset = 6;
+  // Distance between the edge of the grid and the contents of a row
+  MacRowPadding = 8;
+{$endif LCLCocoa}
 
 procedure Register;
 begin
@@ -602,8 +622,17 @@ begin
   PrepareCanvas(aCol, aRow, aState);
   if DefaultDrawing then
     SetupCell(aCol, aRow, aState, ca);
+{$ifdef LCLCocoa}
+  if IsHeader then begin
+    DrawMacHeader(aCol, aRow, aRect, aState);
+    exit;
+  end;
+  DrawMacRow(aRow, aRect);
+  Canvas.Brush.Style:=bsClear;
+{$else}
   if not IsHeader or (TitleStyle<>tsNative) then
     Canvas.FillRect(aRect);
+{$endif LCLCocoa}
 
   if not IsHeader then begin
     dd:=True;
@@ -669,7 +698,14 @@ begin
           DrawGridCheckboxBitmaps(aCol, aRow, R, ca.State);
         end;
         if (ca.ImageIndex <> -1) and Assigned(FImages) then begin
+{$ifdef LCLCocoa}
+          // the sharp image on Retina displays
+          FImages.DrawForPPI(Canvas, aRect.Left + 2, (aRect.Bottom + aRect.Top - FImages.Height) div 2, ca.ImageIndex,
+            FImages.Width, 96, GetCanvasScaleFactor);
+          Inc(aRect.Left, 4);
+{$else}
           FImages.Draw(Canvas, aRect.Left + 2, (aRect.Bottom + aRect.Top - FImages.Height) div 2, ca.ImageIndex, gdeNormal);
+{$endif LCLCocoa}
           Inc(aRect.Left, FImages.Width + 2);
         end;
         if ca.Text <> '' then begin
@@ -683,7 +719,11 @@ begin
           DrawCellText(aCol, aRow, aRect, aState, ca.Text);
 }
           with aRect do begin
+{$ifdef LCLCocoa}
+            Inc(Top, Max(0, (Bottom - Top - Canvas.TextHeight(ca.Text)) div 2));
+{$else}
             Inc(Top, 2);
+{$endif LCLCocoa}
             Inc(Left, constCellPadding);
             Dec(Right, constCellPadding);
             if Right<Left then
@@ -706,7 +746,7 @@ begin
                       Left:=(Left + Right - i) div 2;
                   end;
               end;
-              ExtUTF8Out(Canvas.Handle, Left, Top, ETO_OPAQUE or ETO_CLIPPED, @aRect, PChar(ca.Text), Length(ca.Text), nil);
+              ExtUTF8Out(Canvas.Handle, Left, Top, {$ifndef LCLCocoa} ETO_OPAQUE or {$endif} ETO_CLIPPED, @aRect, PChar(ca.Text), Length(ca.Text), nil);
             end;
           end;
 
@@ -714,11 +754,93 @@ begin
       end;
     end;
   end;
+{$ifdef LCLCocoa}
+  Canvas.Brush.Style:=bsSolid;
+{$endif LCLCocoa}
   if gdFixed in aState then
     DefaultDrawCell(aCol, aRow, RR, aState)
   else
     DrawCellGrid(aCol, aRow, RR, aState);
 end;
+
+{$ifdef LCLCocoa}
+function TVarGrid.IsRowHighlighted(aRow: integer): boolean;
+var
+  F: TCustomForm;
+begin
+  if MultiSelect and (FSelCount > 0) then
+    exit(RowSelected[aRow - FixedRows]);
+  Result:=aRow - FixedRows = Row;
+  if Result and FHideSelection then begin
+    F:=GetParentForm(Self);
+    Result:=(F = nil) or (F.ActiveControl = Self);
+  end;
+end;
+
+// Fills the part of the row inside aRect. The shape spans the whole width of the
+// grid, so its rounded ends only show up in the first and the last cell.
+procedure TVarGrid.DrawMacRow(aRow: integer; const aRect: TRect);
+var
+  R: TRect;
+begin
+  Canvas.Brush.Style:=bsSolid;
+  Canvas.Brush.Color:=Color;
+  Canvas.FillRect(aRect);
+  R:=Rect(MacRowInset, aRect.Top, ClientWidth - MacRowInset, aRect.Bottom);
+  if IsRowHighlighted(aRow) then begin
+    if Sidebar then
+      MacFillRoundRect(Canvas, R, aRect, 8, MacColor(mcSidebarSelection))
+    else
+      MacFillRoundRect(Canvas, R, aRect, 6, MacColor(mcSelection));
+  end
+  else
+    if not Sidebar and Odd(aRow - FixedRows) then
+      MacFillRoundRect(Canvas, R, aRect, 6, MacColor(mcAlternateRow));
+  Canvas.Font.Color:=clWindowText;
+end;
+
+procedure TVarGrid.DrawMacHeader(aCol, aRow: integer; const aRect: TRect; aState: TGridDrawState);
+var
+  R: TRect;
+begin
+  with Canvas do begin
+    Brush.Style:=bsSolid;
+    Brush.Color:=Self.Color;
+    FillRect(aRect);
+    Brush.Color:=MacColor(mcSeparator);
+    FillRect(aRect.Left, aRect.Bottom - 1, aRect.Right, aRect.Bottom);
+    FillRect(aRect.Right - 1, aRect.Top + 6, aRect.Right, aRect.Bottom - 6);
+    Brush.Style:=bsClear;
+    Font.Color:=MacColor(mcSecondaryText);
+  end;
+  R:=aRect;
+  if aCol - FixedCols = FFirstVisibleColumn then
+    Inc(R.Left, MacRowPadding);
+  DrawColumnText(aCol, aRow, R, aState);
+  Canvas.Brush.Style:=bsSolid;
+end;
+
+// Continues the row to the right of the last column
+procedure TVarGrid.DrawMacRowEnd(aRow: integer);
+var
+  R: TRect;
+begin
+  if (ColCount = 0) or UseRightToLeftAlignment then exit;
+  R:=CellRect(ColCount - 1, aRow);
+  R.Left:=R.Right;
+  R.Right:=ClientWidth;
+  if (R.Left >= R.Right) or (R.Top >= R.Bottom) then exit;
+  if aRow >= FixedRows then
+    DrawMacRow(aRow, R)
+  else begin
+    Canvas.Brush.Style:=bsSolid;
+    Canvas.Brush.Color:=Color;
+    Canvas.FillRect(R);
+    Canvas.Brush.Color:=MacColor(mcSeparator);
+    Canvas.FillRect(R.Left, R.Bottom - 1, R.Right, R.Bottom);
+  end;
+end;
+{$endif LCLCocoa}
 
 procedure TVarGrid.ColRowMoved(IsColumn: Boolean; FromIndex, ToIndex: Integer);
 begin
@@ -970,7 +1092,7 @@ begin
       if coDrawCheckBox in ca.Options then
         Inc(j, h);
       if (ca.ImageIndex <> -1) and Assigned(FImages) then
-        Inc(j, FImages.Width + 2);
+        Inc(j, FImages.Width + {$ifdef LCLCocoa} 6 {$else} 2 {$endif});
       if j > wd then
         wd:=j;
     end;
@@ -982,7 +1104,7 @@ procedure TVarGrid.VisualChange;
 begin
   inherited VisualChange;
   if HandleAllocated then
-    DefaultRowHeight:=Canvas.TextHeight('Xy') + 5;
+    DefaultRowHeight:=Canvas.TextHeight('Xy') + {$ifdef LCLCocoa} 10 {$else} 5 {$endif};
   UpdateColumnsMap;
 end;
 
@@ -1005,6 +1127,17 @@ begin
       with Canvas do begin
         Pen.Color:=clGrayText;
         i:=(R.Left + R.Right ) div 2;
+{$ifdef LCLCocoa}
+        // a chevron
+        Pen.Color:=MacColor(mcSecondaryText);
+        R.Top:=(R.Top + R.Bottom - (i - R.Left)) div 2;
+        R.Bottom:=R.Top + (i - R.Left);
+        if SortOrder = soAscending then
+          Polyline([Point(R.Left, R.Bottom), Point(i, R.Top), Point(2*i - R.Left, R.Bottom)])
+        else
+          Polyline([Point(R.Left, R.Top), Point(i, R.Bottom), Point(2*i - R.Left, R.Top)]);
+        exit;
+{$endif LCLCocoa}
         if SortOrder = soAscending then begin
           MoveTo(i + (i - R.Left) - 1, R.Bottom - 1);
           LineTo(i, R.Top - 1);
@@ -1108,6 +1241,10 @@ begin
   else
     dc:=-1;
   DoOnCellAttributes(ACol - FixedCols, ARow - FixedRows, dc, AState, CellAttribs);
+{$ifdef LCLCocoa}
+  if ACol - FixedCols = FFirstVisibleColumn then
+    Inc(CellAttribs.Indent, MacRowPadding);
+{$endif LCLCocoa}
 end;
 
 procedure TVarGrid.DoOnCheckBoxClick(ACol, ARow: integer);
@@ -1198,6 +1335,9 @@ begin
   end;
   FastEditing:=False;
   EditorBorderStyle:=bsSingle;
+{$ifdef LCLCocoa}
+  FocusRectVisible:=False;
+{$endif LCLCocoa}
 end;
 
 destructor TVarGrid.Destroy;
@@ -1426,6 +1566,9 @@ begin
       end;
     end;
   end;
+{$ifdef LCLCocoa}
+  DrawMacRowEnd(aRow);
+{$endif LCLCocoa}
 end;
 
 function TVarGrid.GetCells(ACol, ARow: Integer): string;

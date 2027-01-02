@@ -47,6 +47,12 @@ TORRENT = {
     "secondsDownloading": 60, "secondsSeeding": 0,
     "files": [{"name": "smoke-test.iso", "length": 1000000, "bytesCompleted": 750000}],
 }
+TORRENTS = [TORRENT] + [
+    dict(TORRENT, id=i, name=name, status=status, leftUntilDone=left, haveValid=1000000 - left,
+         rateDownload=0, error=error, errorString="Tracker error" if error else "")
+    for i, name, status, left, error in (
+        (2, "finished-and-seeding.iso", 6, 0, 0), (3, "stopped.iso", 0, 900000, 0),
+        (4, "waiting-in-the-queue.iso", 3, 1000000, 0), (5, "broken.iso", 4, 600000, 3))]
 SESSION_INFO = {
     "rpc-version": 17, "rpc-version-minimum": 14, "version": "4.0.6 (smoke)",
     "download-dir": "/downloads", "alt-speed-enabled": False,
@@ -83,8 +89,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if method == "torrent-get":
             # Like Transmission: only the requested fields, and twice if requested twice.
             fields = [f for f in req["arguments"]["fields"] if f in TORRENT]
-            torrent = ", ".join(json.dumps(f) + ": " + json.dumps(TORRENT[f]) for f in fields)
-            reply = reply.replace('"TORRENT"', "{" + torrent + "}")
+            torrents = ["{" + ", ".join(json.dumps(f) + ": " + json.dumps(t[f]) for f in fields) + "}"
+                        for t in TORRENTS if t["id"] in req["arguments"].get("ids", [t["id"]])]
+            reply = reply.replace('"TORRENT"', ", ".join(torrents))
         self.reply(200, reply.encode())
 
     def reply(self, code, data):
@@ -196,6 +203,17 @@ LinksFromClipboard=0
 """)
 
 
+def screenshot(name):
+    if sys.platform == "darwin":
+        subprocess.run(["screencapture", "-x", os.path.join(out, name + ".png")])
+
+
+def set_dark(dark):
+    """Switches the whole system, so this also tests the switch in the running app."""
+    subprocess.run(["osascript", "-e", 'tell application "System Events" to tell appearance '
+                    "preferences to set dark mode to " + str(dark).lower()], timeout=20)
+
+
 write_config(1)
 
 log = open(os.path.join(out, "app.log"), "w")
@@ -205,7 +223,15 @@ try:
     ok = wait_for("torrent list fetched over HTTPS", lambda: seen.count("torrent-get") >= 3)
     if sys.platform == "darwin":
         time.sleep(3)
-        subprocess.run(["screencapture", "-x", os.path.join(out, "main.png")])
+        screenshot("main")
+        try:
+            set_dark(True)
+            time.sleep(5)
+            screenshot("dark")
+            set_dark(False)
+            time.sleep(3)
+        except subprocess.TimeoutExpired:
+            print("could not switch to dark mode")
     if ok:
         if is_app:
             subprocess.run(["open", "-a", target, MAGNET], check=True)
@@ -220,8 +246,7 @@ try:
         if ok and "torrent-remove" in seen:
             print("FAIL: the add dialog failed")
             ok = False
-    if sys.platform == "darwin":
-        subprocess.run(["screencapture", "-x", os.path.join(out, "magnet.png")])
+    screenshot("magnet")
     ok = ok and app.poll() is None
 finally:
     if app.poll() is None:

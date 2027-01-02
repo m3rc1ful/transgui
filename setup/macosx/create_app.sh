@@ -51,9 +51,22 @@ mv "$root/units/transgui" "$app/Contents/MacOS/transgui"
 strip -S "$app/Contents/MacOS/transgui"
 cp "$root"/lang/transgui.* "$app/Contents/Resources/lang"
 cp transgui.icns "$app/Contents/Resources"
+# The layered icon, which macOS renders in its light, dark and tinted styles.
+# Only Xcode can compile it. Without Xcode the app keeps the plain .icns.
+icon_name=""
+if xcrun --find actool > /dev/null 2>&1; then
+  xcrun actool "$PWD/transgui.icon" --compile "$work" --platform macosx --target-device mac \
+    --minimum-deployment-target "$min_macos" --app-icon transgui \
+    --output-partial-info-plist "$work/icon.plist" --errors --warnings
+  cp "$work/Assets.car" "$app/Contents/Resources"
+  icon_name="transgui"
+fi
 cp "$root/LICENSE" "$app/Contents/Resources/LICENSE"
 cp PkgInfo "$app/Contents"
 sed -e "s/@prog_ver@/$prog_ver/" -e "s/@min_macos@/$min_macos/" Info.plist > "$app/Contents/Info.plist"
+if [ -n "$icon_name" ]; then
+  plutil -insert CFBundleIconName -string "$icon_name" "$app/Contents/Info.plist"
+fi
 plutil -lint "$app/Contents/Info.plist"
 
 # macOS has no public OpenSSL, so HTTPS connections need a bundled copy

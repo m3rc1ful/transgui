@@ -774,6 +774,12 @@ type
     procedure CheckAddTorrents;
     procedure CheckClipboardLink;
     procedure CenterDetailsWait;
+{$ifdef LCLCocoa}
+    procedure MacInitUI;
+    procedure MacUpdateColors;
+    procedure MacUpdateUI;
+    procedure MacSearchChanged(const AText: string);
+{$endif LCLCocoa}
     procedure ReadLocalFolderWatch;
     function GetPageInfoType(pg: TTabSheet): TAdvInfoType;
     procedure DetailsUpdated;
@@ -934,6 +940,9 @@ uses
 {$ifdef darwin}
   urllistenerosx,
 {$endif darwin}
+{$ifdef LCLCocoa}
+  MacOSUI,
+{$endif LCLCocoa}
   synacode, ConnOptions, clipbrd, DateUtils, TorrProps, DaemonOptions, About,
   ToolWin, download, ColSetup, AddLink, MoveTorrent, ssl_openssl_lib, AddTracker, lcltype,
   Options, ButtonPanel, BEncode, synautil, Math;
@@ -1348,6 +1357,41 @@ var
   ts: TTextStyle;
 begin
   Progress:=double(Sender.Items[ADataCol, ARow]);
+{$ifdef LCLCocoa}
+  // A thin capsule with the number to the right of it
+  with Sender.Canvas do begin
+    s:=Format('%.1f%%', [Progress]);
+    sz:=TextExtent('100.0%');
+    R:=ACellRect;
+    InflateRect(R, -6, 0);
+    RR:=R;
+    Dec(RR.Right, sz.cx + 8);
+    if RR.Right - RR.Left >= 16 then begin
+      RR.Top:=(R.Top + R.Bottom - 6) div 2;
+      RR.Bottom:=RR.Top + 6;
+      MacFillRoundRect(Sender.Canvas, RR, ACellRect, 3, MacColor(mcTrack));
+      cl:=MacColor(mcAccent);
+      if Progress >= 100 then
+        cl:=MacColor(mcFinished);
+      i:=Round(Progress*(RR.Right - RR.Left)/100.0);
+      if i > 0 then begin
+        RR.Right:=RR.Left + Max(i, 6);
+        MacFillRoundRect(Sender.Canvas, RR, ACellRect, 3, cl);
+      end;
+    end;
+    Brush.Style:=bsClear;
+    ts:=TextStyle;
+    ts.Opaque:=False;
+    ts.Layout:=tlTop;
+    ts.Alignment:=taLeftJustify;
+    ts.Wordbreak:=False;
+    TextStyle:=ts;
+    j:=Max(R.Left, R.Right - TextWidth(s));
+    h:=(R.Top + R.Bottom - sz.cy) div 2;
+    TextRect(R, j, h, s);
+  end;
+  exit;
+{$endif LCLCocoa}
   with Sender.Canvas do begin
     R:=ACellRect;
     FrameRect(R);
@@ -1460,6 +1504,15 @@ begin
     end
     else
       FillRect(0, 0, FBmp.Width, FBmp.Height);
+{$ifdef LCLCocoa}
+    if FImages <> nil then begin
+      Canvas.Brush.Color:=clWindow;
+      Canvas.FillRect(0, 0, Self.Width, Self.Height);
+      FImages.DrawForPPI(Self.Canvas, (Self.Width - FImages.Width) div 2, (Self.Height - FImages.Height) div 2,
+        ImageIndex, FImages.Width, 96, GetCanvasScaleFactor);
+      exit;
+    end;
+{$endif LCLCocoa}
     if FImages <> nil then
       FImages.Draw(FBmp.Canvas, (Self.Width - FImages.Width) div 2, (Self.Height - FImages.Height) div 2, ImageIndex);
   end;
@@ -1511,6 +1564,10 @@ var
   pic: TPicture;
 {$endif darwin}
 begin
+{$ifdef LCLCocoa}
+  // The Dock shows the icon of the bundle
+  RegisterURLHandler(@AddTorrentFile);
+{$else}
 {$ifdef darwin}
   // Load better icon if possible
   s:=ExtractFilePath(ParamStrUTF8(0)) + '..' + DirectorySeparator + 'Resources'
@@ -1530,6 +1587,7 @@ begin
 
   RegisterURLHandler(@AddTorrentFile);
 {$endif darwin}
+{$endif LCLCocoa}
 
 
   {$if FPC_FULlVERSION>=30101}
@@ -1544,7 +1602,11 @@ begin
   Caption:=Application.Title;
   txTransferHeader.Font.Size:=Font.Size + 2;
   txTorrentHeader.Font.Size:=txTransferHeader.Font.Size;
+{$ifdef LCLCocoa}
+  MacInitUI;
+{$else}
   TrayIcon.Icon.Assign(Application.Icon);
+{$endif LCLCocoa}
   RpcObj:=TRpc.Create;
   FTorrents:=TVarList.Create(gTorrents.Columns.Count, 0);
   FTorrents.ExtraColumns:=TorrentsExtraColumns;
@@ -1559,7 +1621,11 @@ begin
   FTrackers:=TStringList.Create;
   FTrackers.Sorted:=True;
   FReconnectTimeOut:=-1;
+{$ifdef LCLCocoa}
+  FAlterColor:=MacColor(mcAlternateRow);
+{$else}
   FAlterColor:=GetLikeColor(gTorrents.Color, -$10);
+{$endif LCLCocoa}
   lvFilter.Items.ExtraColumns:=2;
   gTorrents.AlternateColor:=FAlterColor;
   lvPeers.AlternateColor:=FAlterColor;
@@ -1607,8 +1673,13 @@ begin
   acAltSpeed.ImageIndex:=-1;
   tbtAltSpeed.ImageIndex:=i;
 {$endif}
+{$ifdef LCLCocoa}
+  txTransferHeader.ParentColor:=True;
+  txTorrentHeader.ParentColor:=True;
+{$else}
   txTransferHeader.Color:=GetLikeColor(clBtnFace, -15);
   txTorrentHeader.Color:=txTransferHeader.Color;
+{$endif LCLCocoa}
   txTransferHeader.Caption:=' ' + txTransferHeader.Caption;
   txTorrentHeader.Caption:=' ' + txTorrentHeader.Caption;
   txTransferHeader.Height:=txTransferHeader.Canvas.TextHeight(txTransferHeader.Caption) + 2;
@@ -3917,10 +3988,14 @@ end;
 procedure TMainForm.acToolbarShowExecute(Sender: TObject);
 begin
   acToolbarShow.Checked:=not acToolbarShow.Checked;
+{$ifdef LCLCocoa}
+  MacShowToolbar(Self, acToolbarShow.Checked);
+{$else}
   if acToolbarShow.Checked = false then
     MainToolBar.Visible:= false
   else
     MainToolBar.Visible:= true;
+{$endif LCLCocoa}
 end;
 
 procedure TMainForm.acTorrentPropsExecute(Sender: TObject);
@@ -4290,6 +4365,9 @@ end;
 procedure TMainForm.ApplicationPropertiesIdle(Sender: TObject; var Done: Boolean);
 begin
   UpdateUI;
+{$ifdef LCLCocoa}
+  MacUpdateUI;
+{$endif LCLCocoa}
 {$ifdef LCLcarbon}
   CheckSynchronize;
 {$endif LCLcarbon}
@@ -4320,6 +4398,9 @@ begin
   DoRefresh(True);
   if edSearch.Text=  '' then tbSearchCancel.Enabled:=false
                     else tbSearchCancel.Enabled:=true;
+{$ifdef LCLCocoa}
+  MacSetSearch(Self, edSearch.Text, edSearch.Enabled);
+{$endif LCLCocoa}
 end;
 
 procedure TMainForm.edSearchKeyDown(Sender: TObject; var Key: Word;
@@ -4351,7 +4432,7 @@ begin
       Keypressed := Key;
       Key := 0;
         case Keypressed of
-          VK_S: edSearch.SetFocus;
+          VK_S: {$ifdef LCLCocoa} MacFocusSearch(Self) {$else} edSearch.SetFocus {$endif};
           VK_G: PageInfo.PageIndex:=0;
           VK_K: PageInfo.PageIndex:=1;
           VK_P: PageInfo.PageIndex:=2;
@@ -4367,7 +4448,12 @@ begin
         else Key := KeyPressed;
         end;
     end;
-
+{$ifdef LCLCocoa}
+    if (Shift = [ssMeta]) and (Key = VK_F) then begin
+      Key:=0;
+      MacFocusSearch(Self);
+    end;
+{$endif LCLCocoa}
 end;
 
 procedure TMainForm.FormWindowStateChange(Sender: TObject);
@@ -4675,10 +4761,16 @@ begin
     Brush.Color:=lvFilter.Color;
     FillRect(R);
     i:=(R.Bottom + R.Top) div 2;
-    Brush.Color:=clBtnFace;
     RR:=R;
+{$ifdef LCLCocoa}
+    Brush.Color:=MacColor(mcSeparator);
+    InflateRect(RR, -14, 0);
+    RR.Top:=i;
+{$else}
+    Brush.Color:=clBtnFace;
     InflateRect(RR, -4, 0);
     RR.Top:=i - 1;
+{$endif LCLCocoa}
     RR.Bottom:=i + 1;
     FillRect(RR);
   end;
@@ -4819,10 +4911,30 @@ begin
 end;
 
 procedure TMainForm.pbDownloadedPaint(Sender: TObject);
+{$ifdef LCLCocoa}
+var
+  R, RR: TRect;
+begin
+  if FTorrentProgress = nil then exit;
+  R:=pbDownloaded.ClientRect;
+  RR:=Rect(R.Left, R.Top + 4, R.Right, R.Top + 10);
+  MacFillRoundRect(pbDownloaded.Canvas, RR, R, 3, MacColor(mcTrack));
+  if FLastDone > 0 then begin
+    RR.Right:=RR.Left + Max(6, Round((RR.Right - RR.Left)*FLastDone/100.0));
+    if FLastDone >= 100 then
+      MacFillRoundRect(pbDownloaded.Canvas, RR, R, 3, MacColor(mcFinished))
+    else
+      MacFillRoundRect(pbDownloaded.Canvas, RR, R, 3, MacColor(mcAccent));
+  end;
+  if FTorrentProgress.Width > 0 then
+    MacDrawRounded(pbDownloaded.Canvas, Rect(R.Left, R.Top + 14, R.Right, R.Top + 26), 4, FTorrentProgress);
+end;
+{$else}
 begin
   if FTorrentProgress <> nil then
     pbDownloaded.Canvas.StretchDraw(pbDownloaded.ClientRect, FTorrentProgress);
 end;
+{$endif LCLCocoa}
 
 procedure TMainForm.StatusBarMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
@@ -5177,7 +5289,7 @@ begin
   lvTrackers.Color:=gTorrents.Color;
 
   lvFilter.Enabled:=False;
-  lvFilter.Color:=gTorrents.Color;
+  lvFilter.Color:={$ifdef LCLCocoa} MacColor(mcSidebar) {$else} gTorrents.Color {$endif};
   with lvFilter do begin
     Items[0, 0]:=UTF8Decode(SAll); // ALERT - VERIFY - PETROV
     Items[0, 1]:=UTF8Decode(SDownloading);
@@ -5378,7 +5490,8 @@ begin
   acForceStartTorrent.Enabled:=acStartTorrent.Enabled and (RpcObj.RPCVersion >= 14);
   acStopTorrent.Enabled:=e and (gTorrents.Items.Count > 0);
   acVerifyTorrent.Enabled:=e and (gTorrents.Items.Count > 0);
-  acRemoveTorrent.Enabled:=e and (gTorrents.Items.Count > 0) and not edSearch.Focused;
+  acRemoveTorrent.Enabled:=e and (gTorrents.Items.Count > 0) and not edSearch.Focused
+    {$ifdef LCLCocoa} and not MacSearchFocused(Self) {$endif};
   acRemoveTorrentAndData.Enabled:=acRemoveTorrent.Enabled and (RpcObj.RPCVersion >= 4);
   acReannounceTorrent.Enabled:=acVerifyTorrent.Enabled and (RpcObj.RPCVersion >= 5);
   acMoveTorrent.Enabled:=acVerifyTorrent.Enabled and (RpcObj.RPCVersion >= 6);
@@ -5777,7 +5890,7 @@ begin
   gTorrents.Enabled:=True;
   lvFilter.Enabled:=True;
   gTorrents.Color:=clWindow;
-  lvFilter.Color:=clWindow;
+  lvFilter.Color:={$ifdef LCLCocoa} MacColor(mcSidebar) {$else} clWindow {$endif};
   edSearch.Enabled:=True;
   edSearch.Color:=clWindow;
   if not IsActive then
@@ -7141,6 +7254,7 @@ end;
 procedure TMainForm.ProcessPieces(const Pieces: string; PieceCount: integer; const Done: double);
 const
   MaxPieces = 4000;
+  MacProgressHeight = 30;
 var
   i, j, k, x, xx: integer;
   s: string;
@@ -7166,9 +7280,9 @@ begin
         c:=1;
       end;
       bmp.Height:=12;
-      bmp.Canvas.Brush.Color:=clWindow;
+      bmp.Canvas.Brush.Color:={$ifdef LCLCocoa} MacColor(mcTrack) {$else} clWindow {$endif};
       bmp.Canvas.FillRect(0, 0, bmp.Width, bmp.Height);
-      bmp.Canvas.Brush.Color:=clHighlight;
+      bmp.Canvas.Brush.Color:={$ifdef LCLCocoa} MacColor(mcAccent) {$else} clHighlight {$endif};
       x:=0;
       s:=DecodeBase64(Pieces);
       for i:=1 to Length(s) do begin
@@ -7186,6 +7300,22 @@ begin
         end;
       end;
     end;
+
+{$ifdef LCLCocoa}
+    // pbDownloadedPaint draws the bars, only the pieces come from a bitmap
+    if (bmp <> nil) and (bmp.Width > 0) then
+      FTorrentProgress.Assign(bmp)
+    else
+      FTorrentProgress.Clear;
+    if pbDownloaded.Height <> MacProgressHeight then begin
+      pbDownloaded.Constraints.MaxHeight:=MacProgressHeight;
+      pbDownloaded.Height:=MacProgressHeight;
+      panProgress.AutoSize:=True;
+      panProgress.AutoSize:=False;
+    end;
+    pbDownloaded.Invalidate;
+    exit;
+{$endif LCLCocoa}
 
     with FTorrentProgress.Canvas do begin
       FTorrentProgress.Width:=pbDownloaded.ClientWidth;
@@ -7906,6 +8036,105 @@ begin
   panDetailsWait.Left:=PageInfo.Left + (PageInfo.Width - panDetailsWait.Width) div 2;
   panDetailsWait.Top:=PageInfo.Top + (PageInfo.Height - panDetailsWait.Height) div 2;
 end;
+
+{$ifdef LCLCocoa}
+procedure TMainForm.MacInitUI;
+
+  procedure _NoLines(AGrid: TVarGrid);
+  begin
+    AGrid.BorderStyle:=bsNone;
+    AGrid.Options:=AGrid.Options - [goVertLine, goHorzLine];
+  end;
+
+var
+  i: integer;
+  mi, mi2: TMenuItem;
+begin
+  // The window toolbar replaces it
+  MainToolBar.Visible:=False;
+  acBigToolbar.Visible:=False;
+
+  MacLoadSymbols(ImageList16);
+  MacSetMenuBarIcon(TrayIcon);
+  // Lets the LCL choose the sharp images on Retina displays
+  for i:=0 to ComponentCount - 1 do
+    if (Components[i] is TMenu) and (TMenu(Components[i]).Images <> nil) then
+      TMenu(Components[i]).ImagesWidth:=ImageList16.Width;
+  miConnect.Bitmap:=nil;
+  miConnect.ImageIndex:=18;
+
+  MacSetToolbarAction(mtSidebar, acFilterPane);
+  MacSetToolbarAction(mtInfo, acInfoPane);
+  MacSetToolbarAction(mtAdd, acAddTorrent);
+  MacSetToolbarAction(mtAddLink, acAddLink);
+  MacSetToolbarAction(mtStart, acStartTorrent);
+  MacSetToolbarAction(mtStop, acStopTorrent);
+  MacSetToolbarAction(mtRemove, acRemoveTorrent);
+  MacSetToolbarAction(mtMoveUp, acQMoveUp);
+  MacSetToolbarAction(mtMoveDown, acQMoveDown);
+  MacSetToolbarAction(mtAltSpeed, acAltSpeed);
+  MacSetToolbarAction(mtServer, acDaemonOptions);
+  MacSetToolbarAction(mtConnOpts, acConnOptions);
+  MacSetConnectionsMenu(pmConnections, acConnect.Hint);
+  MacInitSearch(@MacSearchChanged);
+
+  mi:=TMenuItem.Create(Self);
+  mi.OnClick:=@miAboutClick;
+  mi2:=TMenuItem.Create(Self);
+  mi2.OnClick:=@acOptionsExecute;
+  MacSetAppMenu(mi, mi2);
+
+  _NoLines(gTorrents);
+  _NoLines(lvFilter);
+  _NoLines(lvPeers);
+  _NoLines(lvFiles);
+  _NoLines(lvTrackers);
+  _NoLines(gStats);
+  lvFilter.Sidebar:=True;
+  panFilter.Width:=200;
+  MacUpdateColors;
+end;
+
+procedure TMainForm.MacUpdateColors;
+begin
+  FAlterColor:=MacColor(mcAlternateRow);
+  gTorrents.AlternateColor:=FAlterColor;
+  lvPeers.AlternateColor:=FAlterColor;
+  lvTrackers.AlternateColor:=FAlterColor;
+  gStats.AlternateColor:=FAlterColor;
+  lvFilter.Color:=MacColor(mcSidebar);
+end;
+
+// Runs when the app is idle
+procedure TMainForm.MacUpdateUI;
+var
+  title, subtitle: string;
+begin
+  if MacAppearanceChanged then begin
+    MacLoadSymbols(ImageList16);
+    MacUpdateColors;
+    if FTorrentProgress <> nil then
+      ProcessPieces(FLastPieces, FLastPieceCount, FLastDone);
+    Invalidate;
+  end;
+  title:=AppName;
+  subtitle:=RpcObj.InfoStatus;
+  if RpcObj.Connected then begin
+    if FCurConn <> '' then
+      title:=FCurConn;
+    subtitle:=StatusBar.Panels[1].Text;
+    if subtitle <> '' then
+      subtitle:=subtitle + '   ' + StatusBar.Panels[2].Text;
+  end;
+  MacSyncToolbar(Self, title, subtitle);
+  MacSetSearch(Self, edSearch.Text, edSearch.Enabled);
+end;
+
+procedure TMainForm.MacSearchChanged(const AText: string);
+begin
+  edSearch.Text:=AText;
+end;
+{$endif LCLCocoa}
 
 function TMainForm.GetPageInfoType(pg: TTabSheet): TAdvInfoType;
 begin
